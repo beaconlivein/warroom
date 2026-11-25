@@ -12,6 +12,8 @@ import IncidentsPage from './IncidentsPage';
 import People from './People';
 import Compliance from './Compliance';
 import Setup from './Setup';
+import ShowWall from './ShowWall';
+import CrewShell from './CrewShell';
 
 export default function EventShell() {
   const { eventId = '' } = useParams();
@@ -44,6 +46,7 @@ export default function EventShell() {
   );
   const role = ev.me.role;
   if (!role) return <Navigate to="/" />;
+  if (role === 'stage_manager' || role === 'liaison') return <EventCtx.Provider value={ev}><CrewShell role={role} /></EventCtx.Provider>;
   const isPoc = role === 'poc';
   const canRaise = role !== 'viewer';
   const showCompliance = ev.me.canControl || (isPoc && ev.me.dept === 'licensing');
@@ -63,6 +66,7 @@ export default function EventShell() {
         <nav className="tabs" aria-label="Sections">
           {isPoc && <NavLink to="mine" className={({ isActive }) => (isActive ? 'on' : '')}>My items</NavLink>}
           <NavLink to="wall" className={({ isActive }) => (isActive ? 'on' : '')}>War room</NavLink>
+          <NavLink to="show" className={({ isActive }) => (isActive ? 'on' : '')}>Show</NavLink>
           <NavLink to="incidents" className={({ isActive }) => (isActive ? 'on' : '')}>Incidents</NavLink>
           {showCompliance && <NavLink to="compliance" className={({ isActive }) => (isActive ? 'on' : '')}>Compliance</NavLink>}
           {ev.me.isOwner && <NavLink to="people" className={({ isActive }) => (isActive ? 'on' : '')}>People</NavLink>}
@@ -90,6 +94,7 @@ export default function EventShell() {
         <Route index element={<Navigate to={isPoc ? 'mine' : 'wall'} replace />} />
         <Route path="mine" element={isPoc ? <DeptPage mine /> : <Navigate to="../wall" />} />
         <Route path="wall" element={<WarRoom />} />
+        <Route path="show" element={<ShowWall />} />
         <Route path="dept/:deptKey" element={<DeptPage />} />
         <Route path="incidents" element={<IncidentsPage />} />
         <Route path="compliance" element={showCompliance ? <Compliance /> : <Navigate to="../wall" />} />
@@ -101,6 +106,7 @@ export default function EventShell() {
       <nav className="bottom phone-only" aria-label="Quick actions">
         {isPoc && <NavLink to="mine" className={({ isActive }) => (isActive ? 'on' : '')}>My items</NavLink>}
         <NavLink to="wall" className={({ isActive }) => (isActive ? 'on' : '')}>War room</NavLink>
+        <NavLink to="show" className={({ isActive }) => (isActive ? 'on' : '')}>Show</NavLink>
         <NavLink to="incidents" className={({ isActive }) => (isActive ? 'on' : '')}>Incidents</NavLink>
         {canRaise && <button className="raise" onClick={() => setRaise(true)}>Raise incident</button>}
       </nav>

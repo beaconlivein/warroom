@@ -44,7 +44,7 @@ export function useEvent(eventId: string, userId: string, isOwner: boolean): Eve
         supabase.from('events').select('*').eq('id', eventId).single(),
         supabase.from('departments').select('*').order('sort'),
         supabase.from('event_departments').select('*').eq('event_id', eventId),
-        supabase.from('event_members').select('event_id,user_id,role,dept_key').eq('event_id', eventId),
+        supabase.from('event_members').select('event_id,user_id,role,dept_key,stage_id').eq('event_id', eventId),
         supabase.from('items').select('*').eq('event_id', eventId).order('due_at', { ascending: true, nullsFirst: false }).limit(5000),
         supabase.from('incidents').select('*').eq('event_id', eventId).order('raised_at', { ascending: false }).limit(1000),
         supabase.from('broadcasts').select('*').eq('event_id', eventId).order('created_at', { ascending: false }).limit(50),

@@ -1,4 +1,4 @@
-export type Role = 'controller' | 'poc' | 'viewer';
+export type Role = 'controller' | 'poc' | 'viewer' | 'stage_manager' | 'liaison';
 export type ItemStatus = 'not_started' | 'in_progress' | 'done' | 'blocked' | 'na';
 export type Phase = 'planning' | 'build' | 'live' | 'breakdown' | 'debrief';
 
@@ -11,7 +11,7 @@ export interface EventRow {
   food_stalls: boolean; special_effects: boolean; artist_nationalities: string[]; created_at: string;
 }
 export interface EventDept { event_id: string; dept_key: string; enabled: boolean }
-export interface Member { event_id: string; user_id: string; role: Role; dept_key: string | null }
+export interface Member { event_id: string; user_id: string; role: Role; dept_key: string | null; stage_id?: string | null }
 export interface Item {
   id: string; event_id: string; dept_key: string; title: string; details: string; phase: Phase;
   due_at: string | null; critical: boolean; photo_required: boolean; status: ItemStatus;

@@ -1,9 +1,9 @@
-// POST /api/invite  { event_id, email, role: 'controller'|'poc'|'viewer', dept_key?, full_name? }
+// POST /api/invite  { event_id, email, role: 'controller'|'poc'|'viewer'|'stage_manager'|'liaison', dept_key?, stage_id?, full_name? }
 // Owner only. Creates the person's login if new (they are emailed a sign-in link and code) and gives them access to the event.
 import { createClient } from '@supabase/supabase-js';
 import { caller, env, handle, readBody, send } from './_lib.js';
 
-const ROLES = ['controller', 'poc', 'viewer'];
+const ROLES = ['controller', 'poc', 'viewer', 'stage_manager', 'liaison'];
 
 export default handle(async (req, res) => {
   const { profile, user, admin } = await caller(req);
@@ -13,14 +13,21 @@ export default handle(async (req, res) => {
   const email = String(b.email || '').trim().toLowerCase();
   const role = String(b.role || '');
   const dept = role === 'poc' ? String(b.dept_key || '') : null;
+  const stageId = role === 'stage_manager' ? String(b.stage_id || '') : null;
   const name = String(b.full_name || '').trim();
   if (!b.event_id) throw { status: 400, message: 'event_id is required' };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw { status: 400, message: 'Enter a valid email' };
   if (!ROLES.includes(role)) throw { status: 400, message: 'Pick a role' };
   if (role === 'poc' && !dept) throw { status: 400, message: 'Pick a department for the POC' };
+  if (role === 'stage_manager' && !stageId) throw { status: 400, message: 'Pick the stage for the stage manager' };
 
   const { data: ev } = await admin.from('events').select('id').eq('id', b.event_id).maybeSingle();
   if (!ev) throw { status: 404, message: 'Event not found' };
+
+  if (stageId) {
+    const { data: st } = await admin.from('show_stages').select('id').eq('id', stageId).eq('event_id', b.event_id).maybeSingle();
+    if (!st) throw { status: 400, message: 'That stage is not part of this event' };
+  }
 
   if (dept) {
     const { data: taken } = await admin.from('event_members').select('user_id, profiles:user_id(email)')
@@ -44,7 +51,7 @@ export default handle(async (req, res) => {
   }
 
   const { error: mErr } = await admin.from('event_members').upsert(
-    { event_id: b.event_id, user_id: existing.id, role, dept_key: dept, invited_by: user.id },
+    { event_id: b.event_id, user_id: existing.id, role, dept_key: dept, stage_id: stageId, invited_by: user.id },
     { onConflict: 'event_id,user_id' },
   );
   if (mErr) throw { status: 400, message: mErr.message.includes('event_members_one_poc') ? 'This department already has a POC' : mErr.message };

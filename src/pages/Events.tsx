@@ -5,7 +5,7 @@ import { useAuth } from '../App';
 import type { EventRow, Member } from '../lib/types';
 import { fmtWhen } from '../lib/time';
 
-const ROLE: Record<string, string> = { controller: 'Event Controller', poc: 'POC', viewer: 'Viewer' };
+const ROLE: Record<string, string> = { controller: 'Event Controller', poc: 'POC', viewer: 'Viewer', stage_manager: 'Stage manager', liaison: 'Artist liaison' };
 
 export default function Events() {
   const { profile, session } = useAuth();
