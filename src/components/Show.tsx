@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DateTime } from 'luxon';
 import { supabase, friendlyError } from '../lib/supabase';
 import { toast } from '../lib/eventCtx';
@@ -77,7 +77,7 @@ function tasksForSlot(data: ShowData, s: Slot, includeLiaison: boolean) {
   return [...li, ...stage];
 }
 
-export function StageBoard({ stage, data, perms, tz, now, big }: { stage: Stage; data: ShowData; perms: Perms; tz: string; now: number; big?: boolean }) {
+export function StageBoard({ stage, data, perms, tz, now, big, f }: { stage: Stage; data: ShowData; perms: Perms; tz: string; now: number; big?: boolean; f?: ShowFilter }) {
   const p = data.byStage.get(stage.id);
   const mine = canStage(perms, stage.id);
   const [busy, setBusy] = useState<string | null>(null);
@@ -112,8 +112,9 @@ export function StageBoard({ stage, data, perms, tz, now, big }: { stage: Stage;
         </div>
       )}
       <ol className="ros">
-        {p.rows.map((r) => <SlotRow key={r.slot.id} r={r} data={data} perms={perms} tz={tz} now={now} mine={mine} big={big} busy={busy === r.slot.id} act={act} />)}
+        {p.rows.filter((r) => !f || slotMatches(data, r, f, now, tz)).map((r) => <SlotRow key={r.slot.id} r={r} data={data} perms={perms} tz={tz} now={now} mine={mine} big={big} busy={busy === r.slot.id} act={act} />)}
       </ol>
+      {f && !p.rows.some((r) => slotMatches(data, r, f, now, tz)) && <p className="muted">Nothing matches these filters.</p>}
     </section>
   );
 }
@@ -369,4 +370,179 @@ export function ArtistEditor({ a, eventId, day, data, tz, onClose }: { a: Artist
       </div>
     </form>
   );
+}
+
+// ---------- search & filters ----------
+export type StatusFilter = 'all' | 'pending' | 'overdue' | 'live' | 'done';
+export interface ShowFilter { q: string; stage: string; hour: string; status: StatusFilter }
+const EMPTY: ShowFilter = { q: '', stage: '', hour: '', status: 'all' };
+
+export function useShowFilter(key: string): [ShowFilter, (f: ShowFilter) => void] {
+  const k = `bwr-filter-${key}`;
+  const [f, setF] = useState<ShowFilter>(() => {
+    try { const v = localStorage.getItem(k); return v ? { ...EMPTY, ...JSON.parse(v) } : EMPTY; } catch { return EMPTY; }
+  });
+  const set = (v: ShowFilter) => { setF(v); try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
+  return [f, set];
+}
+
+const hourOf = (msv: number, tz: string) => DateTime.fromMillis(msv).setZone(tz).hour;
+const hourLabel = (h: number) => {
+  const f = (x: number) => `${((x + 11) % 12) + 1}`;
+  return `${f(h)}–${f(h + 1)} ${h + 1 < 12 || h + 1 === 24 ? 'AM' : 'PM'}`;
+};
+
+function relatedTasks(data: ShowData, s: Slot) {
+  return data.tasks.filter((t) => t.slot_id === s.id || (t.owner === 'liaison' && s.artist_id && t.artist_id === s.artist_id));
+}
+function taskOverdue(t: Task, data: ShowData, now: number) {
+  const d = taskDue(t, data.proj);
+  return !t.done && d != null && now > d + 60000;
+}
+export function slotOverdue(data: ShowData, r: Projected, now: number) {
+  const s = r.slot;
+  if (s.status === 'upcoming' && now > Date.parse(s.planned_start) + 60000) return true;
+  if (s.status === 'live' && now > Date.parse(s.planned_end) + 60000) return true;
+  return relatedTasks(data, s).some((t) => taskOverdue(t, data, now));
+}
+export function slotMatches(data: ShowData, r: Projected, f: ShowFilter, now: number, tz: string) {
+  const s = r.slot;
+  if (f.stage && s.stage_id !== f.stage) return false;
+  if (f.hour !== '' && hourOf(r.start, tz) !== Number(f.hour)) return false;
+  if (f.q.trim()) {
+    const q = f.q.trim().toLowerCase();
+    const name = `${s.title} ${data.artist(s.artist_id)?.name ?? ''}`.toLowerCase();
+    if (!name.includes(q)) return false;
+  }
+  if (f.status === 'live') return s.status === 'live';
+  if (f.status === 'done') return s.status === 'done';
+  if (f.status === 'pending') return s.status === 'upcoming' || s.status === 'live' || relatedTasks(data, s).some((t) => !t.done);
+  if (f.status === 'overdue') return slotOverdue(data, r, now);
+  return true;
+}
+export function artistMatches(data: ShowData, a: Artist, f: ShowFilter, now: number, tz: string) {
+  const rows = data.slots.filter((s) => s.artist_id === a.id).map((s) => data.proj.get(s.id)).filter(Boolean) as Projected[];
+  const tasks = data.tasks.filter((t) => t.owner === 'liaison' && t.artist_id === a.id);
+  if (f.q.trim() && !a.name.toLowerCase().includes(f.q.trim().toLowerCase())) return false;
+  if (f.stage && !rows.some((r) => r.slot.stage_id === f.stage)) return false;
+  if (f.hour !== '' && !rows.some((r) => hourOf(r.start, tz) === Number(f.hour))) return false;
+  if (f.status === 'live') return rows.some((r) => r.slot.status === 'live');
+  if (f.status === 'done') return rows.length > 0 && rows.every((r) => r.slot.status === 'done' || r.slot.status === 'skipped');
+  if (f.status === 'pending') return tasks.some((t) => !t.done) || rows.some((r) => r.slot.status === 'upcoming' || r.slot.status === 'live');
+  if (f.status === 'overdue') return tasks.some((t) => taskOverdue(t, data, now)) || rows.some((r) => slotOverdue(data, r, now));
+  return true;
+}
+
+export function FilterBar({ f, set, data, tz, showStage = true, extra }: { f: ShowFilter; set: (f: ShowFilter) => void; data: ShowData; tz: string; showStage?: boolean; extra?: React.ReactNode }) {
+  const hours = new Set<number>();
+  data.proj.forEach((r) => { if (r.slot.status !== 'skipped') hours.add(hourOf(r.start, tz)); });
+  const list = [...hours].sort((a, b) => a - b);
+  const active = f.q || f.stage || f.hour !== '' || f.status !== 'all';
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // keep the filter bar and the stage headers just below the app's top bar
+    const fit = () => {
+      const top = (document.querySelector('.top') as HTMLElement | null)?.offsetHeight ?? 0;
+      const own = ref.current?.offsetHeight ?? 0;
+      document.documentElement.style.setProperty('--sticky-top', `${top}px`);
+      document.documentElement.style.setProperty('--tl-top', `${top + own}px`);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+  return (
+    <div className="filterbar" role="search" ref={ref}>
+      <input className="in grow" type="search" placeholder="Search artist or act" value={f.q} onChange={(e) => set({ ...f, q: e.target.value })} aria-label="Search artist or act" />
+      {showStage && (
+        <select className="in" value={f.stage} onChange={(e) => set({ ...f, stage: e.target.value })} aria-label="Stage filter">
+          <option value="">All stages</option>{data.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      )}
+      <select className="in" value={f.hour} onChange={(e) => set({ ...f, hour: e.target.value })} aria-label="Time filter">
+        <option value="">All times</option>{list.map((h) => <option key={h} value={String(h)}>{hourLabel(h)}</option>)}
+      </select>
+      <select className="in" value={f.status} onChange={(e) => set({ ...f, status: e.target.value as StatusFilter })} aria-label="Status filter">
+        <option value="all">Everything</option><option value="pending">Pending</option><option value="overdue">Overdue (time passed)</option>
+        <option value="live">Live now</option><option value="done">Done</option>
+      </select>
+      {active && <button className="btn sm ghost" onClick={() => set(EMPTY)}>Clear</button>}
+      {extra}
+    </div>
+  );
+}
+
+// Both stages on one time axis: acts at the same time sit on the same line
+export function Timeline({ data, perms, tz, now, f, stages }: { data: ShowData; perms: Perms; tz: string; now: number; f: ShowFilter; stages: Stage[] }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const act = async (slot: Slot, status: Slot['status'], msg: string) => {
+    setBusy(slot.id);
+    await run(() => setSlotStatus(slot.id, status), msg, data.reload);
+    setBusy(null);
+  };
+  const cols = stages;
+  const rows = new Map<number, Map<string, Projected[]>>();
+  for (const st of cols) {
+    for (const r of data.byStage.get(st.id)?.rows ?? []) {
+      if (!slotMatches(data, r, f, now, tz)) continue;
+      const key = Math.floor(r.start / 60000) * 60000;
+      if (!rows.has(key)) rows.set(key, new Map());
+      const m = rows.get(key)!;
+      m.set(st.id, [...(m.get(st.id) ?? []), r]);
+    }
+  }
+  const keys = [...rows.keys()].sort((a, b) => a - b);
+  const jump = () => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>('[data-tl-end]'));
+    const el = els.find((x) => Number(x.dataset.tlEnd) > Date.now()) ?? els[els.length - 1];
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  if (keys.length === 0) return <div className="card muted">Nothing matches these filters.</div>;
+  return (
+    <section className="stack" style={{ gap: 6 }}>
+      <div className="tl">
+        <div className="tl-head" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
+          {cols.map((st) => {
+            const p = data.byStage.get(st.id)!;
+            return (
+              <div key={st.id} className="tl-col-head">
+                <h2 style={{ margin: 0 }}>{st.name}</h2>
+                <span className={`behind ${p.behind >= 10 ? 'red' : p.behind > 0 ? 'amber' : 'green'}`}>{p.behind > 0 ? `${p.behind} min behind` : 'On time'}</span>
+              </div>
+            );
+          })}
+          <button className="btn sm primary tl-now" onClick={jump}>Now</button>
+        </div>
+        {keys.map((k) => {
+          const m = rows.get(k)!;
+          const all = [...m.values()].flat();
+          const end = Math.max(...all.map((r) => r.end));
+          const current = k <= now && now < end;
+          return (
+            <div key={k} className={`tl-row ${current ? 'now' : ''}`} data-tl-end={end} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
+              {cols.map((st) => (
+                <ol key={st.id} className="ros tl-cell">
+                  {(m.get(st.id) ?? []).map((r) => (
+                    <SlotRow key={r.slot.id} r={r} data={data} perms={perms} tz={tz} now={now} mine={canStage(perms, st.id)} busy={busy === r.slot.id} act={act} />
+                  ))}
+                </ol>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function useNarrow(px = 760) {
+  const q = `(max-width: ${px}px)`;
+  const [n, setN] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setN(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [q]);
+  return n;
 }

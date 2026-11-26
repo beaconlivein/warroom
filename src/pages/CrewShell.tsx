@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useEv, useNow, registerToast } from '../lib/eventCtx';
 import { alerts, useShow } from '../lib/show';
-import { ArtistCard, Requirements, StageBoard, hm, type Perms } from '../components/Show';
+import { ArtistCard, FilterBar, Requirements, StageBoard, artistMatches, hm, useShowFilter, type Perms } from '../components/Show';
 import { fmtTime, fmtAgo } from '../lib/time';
 
 // Stage manager (one stage) and artist liaison (all artists) screens. Phone first.
@@ -15,7 +15,8 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
   const data = useShow(e.id, now);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [myStage, setMyStage] = useState<string | null>(null);
-  const [tab, setTab] = useState<'run' | 'reqs' | 'all'>('run');
+  const [tab, setTab] = useState<'run' | 'reqs'>('run');
+  const [f, setF] = useShowFilter(`${e.id}-${role}`);
   useEffect(() => { registerToast(setToast); return () => registerToast(null); }, []);
   useEffect(() => {
     if (role !== 'stage_manager') return;
@@ -55,18 +56,14 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
               </section>
             )}
             {role === 'stage_manager' && !stage && <div className="card">No stage is assigned to you yet. Ask the war room.</div>}
-            {role === 'stage_manager' && stage && tab === 'run' && <StageBoard stage={stage} data={data} perms={perms} tz={tz} now={now} big />}
+            {role === 'stage_manager' && stage && tab === 'run' && <><FilterBar f={f} set={setF} data={data} tz={tz} showStage={false} /><StageBoard stage={stage} data={data} perms={perms} tz={tz} now={now} big f={f} /></>}
             {role === 'stage_manager' && stage && tab === 'reqs' && <Requirements stage={stage} data={data} perms={perms} tz={tz} />}
             {role === 'liaison' && (
               <>
-                <div className="row">
-                  <b className="grow">{data.tasks.filter((t) => t.owner === 'liaison' && t.done).length}/{data.tasks.filter((t) => t.owner === 'liaison').length} done</b>
-                  <select className="in" style={{ width: 'auto' }} value={tab} onChange={(x) => setTab(x.target.value as typeof tab)} aria-label="Show">
-                    <option value="run">Not finished</option><option value="all">Everyone</option>
-                  </select>
-                </div>
+                <FilterBar f={f} set={setF} data={data} tz={tz}
+                  extra={<b className="small">{data.tasks.filter((t) => t.owner === 'liaison' && t.done).length}/{data.tasks.filter((t) => t.owner === 'liaison').length} done</b>} />
                 {[...data.artists]
-                  .filter((a) => tab === 'all' || data.tasks.some((t) => t.owner === 'liaison' && t.artist_id === a.id && !t.done))
+                  .filter((a) => artistMatches(data, a, f, now, tz))
                   .sort((a, b) => (Date.parse(a.call_at ?? '') || 9e15) - (Date.parse(b.call_at ?? '') || 9e15))
                   .map((a) => <ArtistCard key={a.id} a={a} data={data} perms={perms} tz={tz} now={now} />)}
               </>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useEv, useNow } from '../lib/eventCtx';
 import { alerts, isAct, LIAISON_KINDS, TASK_LABEL, taskDue, useShow, type Artist, type Slot, type Stage, type TaskKind } from '../lib/show';
-import { ArtistCard, ArtistEditor, Requirements, SlotEditor, StageBoard, StageTick, TaskChip, hm, type Perms } from '../components/Show';
+import { ArtistCard, ArtistEditor, FilterBar, Requirements, SlotEditor, StageTick, TaskChip, Timeline, artistMatches, hm, slotMatches, useNarrow, useShowFilter, type Perms, type ShowFilter } from '../components/Show';
 import { Sheet } from '../components/ui';
 import { fmtTime } from '../lib/time';
 
@@ -15,6 +15,9 @@ export default function ShowWall() {
   const now = useNow(5000);
   const data = useShow(e.id, now);
   const [view, setView] = useState<View>('run');
+  const [f, setF] = useShowFilter(e.id);
+  const narrow = useNarrow();
+  const [pick, setPick] = useState('');
   const perms: Perms = { canControl: ev.me.canControl, myStage: null, liaison: false };
   const list = useMemo(() => alerts(data, now, tz, (m) => hm(m, tz)), [data, now, tz]);
 
@@ -64,51 +67,45 @@ export default function ShowWall() {
         {tabs.map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
       </nav>
 
+      {(view === 'run' || view === 'checklist' || view === 'artists') && <FilterBar f={f} set={setF} data={data} tz={tz} />}
+      {view === 'run' && narrow && !f.stage && (
+        <nav className="seg" aria-label="Stage">
+          {data.stages.map((s) => <button key={s.id} className={(pick || data.stages[0].id) === s.id ? 'on' : ''} onClick={() => setPick(s.id)}>{s.name}</button>)}
+        </nav>
+      )}
       {view === 'run' && (
-        <div className="stagegrid">
-          {data.stages.map((s) => <StageBoard key={s.id} stage={s} data={data} perms={perms} tz={tz} now={now} />)}
-        </div>
+        <Timeline data={data} perms={perms} tz={tz} now={now} f={f}
+          stages={f.stage ? data.stages.filter((s) => s.id === f.stage) : narrow ? data.stages.filter((s) => s.id === (pick || data.stages[0].id)) : data.stages} />
       )}
-      {view === 'checklist' && <Checklist data={data} perms={perms} tz={tz} now={now} />}
-      {view === 'artists' && (
-        <div className="artistgrid">
-          {[...data.artists].sort((a, b) => (Date.parse(a.call_at ?? '') || 9e15) - (Date.parse(b.call_at ?? '') || 9e15)).map((a) => <ArtistCard key={a.id} a={a} data={data} perms={perms} tz={tz} now={now} />)}
-        </div>
-      )}
+      {view === 'checklist' && <Checklist data={data} perms={perms} tz={tz} now={now} f={f} />}
+      {view === 'artists' && (() => {
+        const list = [...data.artists].filter((a) => artistMatches(data, a, f, now, tz)).sort((a, b) => (Date.parse(a.call_at ?? '') || 9e15) - (Date.parse(b.call_at ?? '') || 9e15));
+        return list.length === 0 ? <div className="card muted">Nothing matches these filters.</div>
+          : <div className="artistgrid">{list.map((a) => <ArtistCard key={a.id} a={a} data={data} perms={perms} tz={tz} now={now} />)}</div>;
+      })()}
       {view === 'reqs' && <div className="stagegrid">{data.stages.map((s) => <Requirements key={s.id} stage={s} data={data} perms={perms} tz={tz} />)}</div>}
       {view === 'edit' && ev.me.canControl && <EditLineup data={data} tz={tz} eventId={e.id} day={e.starts_at} />}
     </main>
   );
 }
 
-function Checklist({ data, perms, tz, now }: { data: ReturnType<typeof useShow>; perms: Perms; tz: string; now: number }) {
-  const [stage, setStage] = useState('');
-  const [only, setOnly] = useState<'all' | 'open' | 'late'>('all');
+function Checklist({ data, perms, tz, now, f }: { data: ReturnType<typeof useShow>; perms: Perms; tz: string; now: number; f: ShowFilter }) {
   const kinds: TaskKind[] = [...LIAISON_KINDS, 'backstage', 'rec_start'];
   // one row per act slot (artist checks shown on each of their slots), ordered by projected time
   const rows = data.slots
-    .filter((s) => (!stage || s.stage_id === stage) && (s.artist_id || data.tasks.some((t) => t.slot_id === s.id)))
+    .filter((s) => (s.artist_id || data.tasks.some((t) => t.slot_id === s.id)) && data.proj.has(s.id) && slotMatches(data, data.proj.get(s.id)!, f, now, tz))
     .map((s) => ({ s, p: data.proj.get(s.id) }))
     .sort((a, b) => (a.p?.start ?? 0) - (b.p?.start ?? 0));
   const taskFor = (s: Slot, k: TaskKind) => LIAISON_KINDS.includes(k)
     ? data.tasks.find((t) => t.owner === 'liaison' && t.artist_id === s.artist_id && t.kind === k)
     : data.tasks.find((t) => t.slot_id === s.id && t.kind === k);
-  const allKinds: TaskKind[] = [...kinds, 'rec_saved'];
-  const isLate = (s: Slot) => allKinds.some((k) => { const t = taskFor(s, k); const d = t && taskDue(t, data.proj); return t && !t.done && d != null && now > d + 60000; });
-  const isOpen = (s: Slot) => (s.status !== 'done' && s.status !== 'skipped' && (s.artist_id != null)) || allKinds.some((k) => { const t = taskFor(s, k); return t && !t.done; });
-  const shown = rows.filter(({ s }) => only === 'all' || (only === 'open' ? isOpen(s) : isLate(s)));
+  const shown = rows;
   const acts = data.slots.filter((s) => isAct(s.kind) && s.status !== 'skipped');
   const total = data.tasks.length + acts.length * 2;
   const done = data.tasks.filter((t) => t.done).length + acts.filter((s) => s.status === 'live' || s.status === 'done').length + acts.filter((s) => s.status === 'done').length;
   return (
     <section className="stack">
       <div className="row">
-        <select className="in" style={{ width: 'auto' }} value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Stage">
-          <option value="">All stages</option>{data.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <select className="in" style={{ width: 'auto' }} value={only} onChange={(e) => setOnly(e.target.value as typeof only)} aria-label="Show">
-          <option value="all">Everything</option><option value="open">Not finished</option><option value="late">Late only</option>
-        </select>
         <span className="grow" />
         <b>{done}/{total} checks done</b>
       </div>
