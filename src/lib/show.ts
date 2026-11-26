@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 
 export type SlotKind = 'host' | 'set' | 'show' | 'host_link' | 'break' | 'changeover';
 export type SlotStatus = 'upcoming' | 'live' | 'done' | 'skipped';
-export type TaskKind = 'call' | 'hmu' | 'photo' | 'shoot' | 'backstage' | 'rec_start' | 'rec_saved';
+export type TaskKind = 'call' | 'arrival' | 'hmu' | 'photo' | 'shoot' | 'backstage' | 'rec_start' | 'rec_saved';
 
 export interface Stage { id: string; event_id: string; name: string; sort: number; opens_at: string | null; closes_at: string | null; manager_label: string }
 export interface Artist {
@@ -26,13 +26,13 @@ export interface Requirement {
 }
 
 export const TASK_LABEL: Record<TaskKind, string> = {
-  call: 'Arrived (call time)', hmu: 'Hair & make-up', photo: 'Photoshoot', shoot: 'Shoot',
+  call: 'Call artist (directions)', arrival: 'Arrived at venue', hmu: 'Hair & make-up', photo: 'Photoshoot', shoot: 'Shoot',
   backstage: 'At backstage', rec_start: 'Recording started', rec_saved: 'Recording saved',
 };
 export const TASK_SHORT: Record<TaskKind, string> = {
-  call: 'Call', hmu: 'HMU', photo: 'Photo', shoot: 'Shoot', backstage: 'Backstage', rec_start: 'Rec on', rec_saved: 'Rec saved',
+  call: 'Call', arrival: 'Arrived', hmu: 'HMU', photo: 'Photo', shoot: 'Shoot', backstage: 'Backstage', rec_start: 'Rec on', rec_saved: 'Rec saved',
 };
-export const LIAISON_KINDS: TaskKind[] = ['call', 'hmu', 'photo', 'shoot'];
+export const LIAISON_KINDS: TaskKind[] = ['call', 'arrival', 'hmu', 'photo', 'shoot'];
 export const KIND_LABEL: Record<SlotKind, string> = {
   host: 'Host', set: 'Set', show: 'Show', host_link: 'Host link', break: 'Break', changeover: 'Changeover',
 };

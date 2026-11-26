@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useEv, useNow } from '../lib/eventCtx';
-import { alerts, LIAISON_KINDS, TASK_LABEL, taskDue, useShow, type Artist, type Slot, type Stage, type TaskKind } from '../lib/show';
-import { ArtistCard, ArtistEditor, Requirements, SlotEditor, StageBoard, TaskChip, hm, type Perms } from '../components/Show';
+import { alerts, isAct, LIAISON_KINDS, TASK_LABEL, taskDue, useShow, type Artist, type Slot, type Stage, type TaskKind } from '../lib/show';
+import { ArtistCard, ArtistEditor, Requirements, SlotEditor, StageBoard, StageTick, TaskChip, hm, type Perms } from '../components/Show';
 import { Sheet } from '../components/ui';
 import { fmtTime } from '../lib/time';
 
@@ -84,7 +84,7 @@ export default function ShowWall() {
 function Checklist({ data, perms, tz, now }: { data: ReturnType<typeof useShow>; perms: Perms; tz: string; now: number }) {
   const [stage, setStage] = useState('');
   const [only, setOnly] = useState<'all' | 'open' | 'late'>('all');
-  const kinds: TaskKind[] = [...LIAISON_KINDS, 'backstage', 'rec_start', 'rec_saved'];
+  const kinds: TaskKind[] = [...LIAISON_KINDS, 'backstage', 'rec_start'];
   // one row per act slot (artist checks shown on each of their slots), ordered by projected time
   const rows = data.slots
     .filter((s) => (!stage || s.stage_id === stage) && (s.artist_id || data.tasks.some((t) => t.slot_id === s.id)))
@@ -93,10 +93,13 @@ function Checklist({ data, perms, tz, now }: { data: ReturnType<typeof useShow>;
   const taskFor = (s: Slot, k: TaskKind) => LIAISON_KINDS.includes(k)
     ? data.tasks.find((t) => t.owner === 'liaison' && t.artist_id === s.artist_id && t.kind === k)
     : data.tasks.find((t) => t.slot_id === s.id && t.kind === k);
-  const isLate = (s: Slot) => kinds.some((k) => { const t = taskFor(s, k); const d = t && taskDue(t, data.proj); return t && !t.done && d != null && now > d + 60000; });
-  const isOpen = (s: Slot) => kinds.some((k) => { const t = taskFor(s, k); return t && !t.done; });
+  const allKinds: TaskKind[] = [...kinds, 'rec_saved'];
+  const isLate = (s: Slot) => allKinds.some((k) => { const t = taskFor(s, k); const d = t && taskDue(t, data.proj); return t && !t.done && d != null && now > d + 60000; });
+  const isOpen = (s: Slot) => (s.status !== 'done' && s.status !== 'skipped' && (s.artist_id != null)) || allKinds.some((k) => { const t = taskFor(s, k); return t && !t.done; });
   const shown = rows.filter(({ s }) => only === 'all' || (only === 'open' ? isOpen(s) : isLate(s)));
-  const total = data.tasks.length, done = data.tasks.filter((t) => t.done).length;
+  const acts = data.slots.filter((s) => isAct(s.kind) && s.status !== 'skipped');
+  const total = data.tasks.length + acts.length * 2;
+  const done = data.tasks.filter((t) => t.done).length + acts.filter((s) => s.status === 'live' || s.status === 'done').length + acts.filter((s) => s.status === 'done').length;
   return (
     <section className="stack">
       <div className="row">
@@ -111,20 +114,22 @@ function Checklist({ data, perms, tz, now }: { data: ReturnType<typeof useShow>;
       </div>
       <div className="scrollx">
         <table className="t check-t">
-          <thead><tr><th>On stage</th><th>Act</th>{kinds.map((k) => <th key={k}>{TASK_LABEL[k]}</th>)}<th>Status</th></tr></thead>
+          <thead><tr><th>Time</th><th>Act</th>{kinds.map((k) => <th key={k}>{TASK_LABEL[k]}</th>)}<th>On stage</th><th>Set done</th><th>{TASK_LABEL.rec_saved}</th></tr></thead>
           <tbody>
             {shown.map(({ s, p }) => (
               <tr key={s.id} className={s.status === 'live' ? 'liverow' : ''}>
                 <td><b>{p ? hm(p.start, tz) : ''}</b>{p && p.late > 0 && s.status === 'upcoming' ? <div className="late">+{p.late} min</div> : null}<div className="small muted">{data.stages.find((x) => x.id === s.stage_id)?.name}</div></td>
                 <td><b>{s.title}</b>{s.recording ? <> <span className="tag rec">● Rec</span></> : null}</td>
                 {kinds.map((k) => { const t = taskFor(s, k); return <td key={k}>{t ? <TaskChip t={t} data={data} perms={perms} tz={tz} now={now} label={t.done ? "" : hm(taskDue(t, data.proj), tz)} /> : <span className="muted">–</span>}</td>; })}
-                <td>{s.status === 'live' ? <span className="chip in_progress">LIVE</span> : s.status === 'done' ? <span className="chip done">Done</span> : s.status === 'skipped' ? <span className="chip na">Skipped</span> : <span className="muted">Upcoming</span>}</td>
+                <td>{s.status === 'skipped' ? <span className="chip na">Skipped</span> : <StageTick s={s} which="on" data={data} perms={perms} tz={tz} />}</td>
+                <td>{s.status === 'skipped' ? null : <StageTick s={s} which="done" data={data} perms={perms} tz={tz} />}</td>
+                <td>{(() => { const t = taskFor(s, 'rec_saved'); return t ? <TaskChip t={t} data={data} perms={perms} tz={tz} now={now} label={t.done ? '' : hm(taskDue(t, data.proj), tz)} /> : <span className="muted">–</span>; })()}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="small muted">Tap a check to tick or untick it. Call, HMU, photo and shoot are the artist liaison team's; backstage and recording are the stage manager's.</p>
+      <p className="small muted">Tap a check to tick or untick it. Call, Arrived, HMU, Photoshoot and Shoot are the artist liaison team's; At backstage, On stage, Set done and recording are the stage manager's. Ticking On stage / Set done is the same as Go live / Off stage.</p>
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { supabase, friendlyError } from '../lib/supabase';
 import { toast } from '../lib/eventCtx';
 import {
-  KIND_LABEL, LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, setSlotStatus, setTask, taskDue,
+  KIND_LABEL, LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
   type Artist, type Projected, type ShowData, type Slot, type SlotKind, type Stage, type Task,
 } from '../lib/show';
 
@@ -33,6 +33,36 @@ export function TaskChip({ t, data, perms, tz, now, label }: { t: Task; data: Sh
     <button type="button" className={`tchip ${t.done ? 'done' : late ? 'late' : ''} ${allowed ? '' : 'ro'}`} onClick={toggle} disabled={busy}
       aria-pressed={t.done} title={`${TASK_LABEL[t.kind]}${due ? ` · due ${hm(due, tz)}` : ''}${t.done && t.done_at ? ` · done ${hmIso(t.done_at, tz)}` : ''}${allowed ? '' : ' · view only'}`}>
       <span aria-hidden>{t.done ? '✓' : late ? '!' : '○'}</span> {label ?? TASK_SHORT[t.kind]}{due && !t.done && label == null ? <small> {hm(due, tz)}</small> : null}
+    </button>
+  );
+}
+
+// On stage / Set done: the act's Go live / Off stage, as ticks
+export function StageTick({ s, which, data, perms, tz }: { s: Slot; which: 'on' | 'done'; data: ShowData; perms: Perms; tz: string }) {
+  const [busy, setBusy] = useState(false);
+  const ticked = which === 'on' ? s.status === 'live' || s.status === 'done' : s.status === 'done';
+  const allowed = canStage(perms, s.stage_id) && s.status !== 'skipped';
+  const at = which === 'on' ? s.actual_start : s.actual_end;
+  const label = which === 'on' ? 'On stage' : 'Set done';
+  const toggle = async () => {
+    if (!allowed || busy) return;
+    let next: Slot['status'];
+    if (which === 'on') next = ticked ? 'upcoming' : 'live';
+    else if (ticked) {
+      // unticking "done" puts the act back on stage, unless another act is on now
+      if (data.slots.some((x) => x.stage_id === s.stage_id && x.status === 'live' && x.id !== s.id)) {
+        toast('Another act is on stage now. Untick its "On stage" first.'); return;
+      }
+      next = 'live';
+    } else next = 'done';
+    setBusy(true);
+    await run(() => setSlotStatus(s.id, next), next === 'live' ? `${s.title} on stage` : next === 'done' ? `${s.title} set done` : `${s.title} reset`, data.reload);
+    setBusy(false);
+  };
+  return (
+    <button type="button" className={`tchip ${ticked ? 'done' : ''} ${allowed ? '' : 'ro'}`} onClick={toggle} disabled={busy} aria-pressed={ticked}
+      title={`${label}${ticked && at ? ` · ${hmIso(at, tz)}` : ''}${allowed ? '' : ' · view only'}`}>
+      <span aria-hidden>{ticked ? '✓' : '○'}</span> {label}{ticked && at ? <small> {hmIso(at, tz)}</small> : null}
     </button>
   );
 }
@@ -112,7 +142,15 @@ function SlotRow({ r, data, perms, tz, now, mine, big, busy, act }: { r: Project
           {s.status === 'skipped' && <span className="chip na">Skipped</span>}
         </div>
         <div className="small muted">{hm(r.start, tz)}–{hm(r.end, tz)} · {Math.round((Date.parse(s.planned_end) - Date.parse(s.planned_start)) / 60000)} min{s.notes ? ` · ${s.notes}` : ''}</div>
-        {tasks.length > 0 && <div className="tchips">{tasks.map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}</div>}
+        {(tasks.length > 0 || isAct(s.kind)) && (
+          <div className="tchips">
+            {tasks.filter((t) => t.kind !== 'rec_start' && t.kind !== 'rec_saved').map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}
+            {isAct(s.kind) && <StageTick s={s} which="on" data={data} perms={perms} tz={tz} />}
+            {tasks.filter((t) => t.kind === 'rec_start').map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}
+            {isAct(s.kind) && <StageTick s={s} which="done" data={data} perms={perms} tz={tz} />}
+            {tasks.filter((t) => t.kind === 'rec_saved').map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}
+          </div>
+        )}
       </div>
       {mine && (
         <div className="ros-act">
@@ -178,7 +216,7 @@ export function ArtistCard({ a, data, perms, tz, now }: { a: Artist; data: ShowD
   const slots = data.slots.filter((s) => s.artist_id === a.id);
   const range = (s: string | null, e: string | null) => (s ? `${hmIso(s, tz)}${e ? `–${hmIso(e, tz)}` : ''}` : '');
   const lbl: Record<string, string> = {
-    call: `Arrived ${hmIso(a.call_at, tz)}`, hmu: `HMU ${range(a.hmu_start, a.hmu_end)}`,
+    call: `Call ${a.call_at ? hm(Date.parse(a.call_at) - 3600e3, tz) : ''}`, arrival: `Arrived ${hmIso(a.call_at, tz)}`, hmu: `HMU ${range(a.hmu_start, a.hmu_end)}`,
     photo: `Photo ${range(a.photo_start, a.photo_end)}`, shoot: `Shoot ${range(a.shoot_start, a.shoot_end)}`,
   };
   return (
@@ -195,6 +233,20 @@ export function ArtistCard({ a, data, perms, tz, now }: { a: Artist; data: ShowD
         })}
       </div>
       {tasks.length > 0 && <div className="tchips">{tasks.map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} label={lbl[t.kind]} />)}</div>}
+      {slots.map((s) => {
+        const st = tasksForSlot(data, s, false);
+        const stage = data.stages.find((x) => x.id === s.stage_id);
+        return (
+          <div key={s.id} className="tchips" aria-label={`${stage?.name ?? ''} set`}>
+            <span className="small" style={{ alignSelf: 'center' }}><b>{stage?.name}</b></span>
+            {st.filter((t) => t.kind === 'backstage').map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}
+            <StageTick s={s} which="on" data={data} perms={perms} tz={tz} />
+            {st.filter((t) => t.kind === 'rec_start').map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}
+            <StageTick s={s} which="done" data={data} perms={perms} tz={tz} />
+            {st.filter((t) => t.kind === 'rec_saved').map((t) => <TaskChip key={t.id} t={t} data={data} perms={perms} tz={tz} now={now} />)}
+          </div>
+        );
+      })}
     </div>
   );
 }

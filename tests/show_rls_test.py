@@ -71,6 +71,9 @@ eq("seed: 37 slots", f"select count(*) from show_slots where event_id = '{EID}'"
 eq("seed: recording slots get start + saved checks", f"select count(*) from show_tasks where event_id = '{EID}' and kind in ('rec_start','rec_saved')", None, 8)
 eq("seed: Srijan and Nitin flagged for recording, no slot yet",
    f"select count(*) from show_artists a where a.event_id = '{EID}' and a.recording and a.name in ('Srijan Kaushik','Nitin Mandal') and not exists (select 1 from show_slots s where s.artist_id = a.id)", None, 2)
+eq("seed: arrival due at call time, call due 60 min before",
+   f"select bool_and(ar.due_at = a.call_at and c.due_at = a.call_at - interval '60 minutes') from show_artists a join show_tasks ar on ar.artist_id = a.id and ar.kind = 'arrival' join show_tasks c on c.artist_id = a.id and c.kind = 'call' where a.event_id = '{EID}'", None, "t")
+eq("seed: every scheduled artist has call, arrival, HMU, photo, shoot", f"select count(*) from show_tasks where event_id = '{EID}' and owner = 'liaison'", None, 105)
 eq("seed: unscheduled artists have no liaison tasks yet",
    f"select count(*) from show_tasks t join show_artists a on a.id = t.artist_id where a.name in ('Srijan Kaushik','Nitin Mandal') and a.event_id = '{EID}'", None, 0)
 
