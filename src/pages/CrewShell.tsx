@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useEv, useNow, registerToast } from '../lib/eventCtx';
-import { alerts, useShow } from '../lib/show';
-import { ArtistCard, FilterBar, Requirements, StageBoard, artistMatches, hm, useShowFilter, type Perms } from '../components/Show';
+import { useShow } from '../lib/show';
+import { ArtistCard, AttentionPanel, FilterBar, attentionCount, jumpToSlot, Requirements, StageBoard, artistMatches, useShowFilter, type Perms } from '../components/Show';
 import { fmtTime, fmtAgo } from '../lib/time';
 
 // Stage manager (one stage) and artist liaison (all artists) screens. Phone first.
@@ -26,9 +26,13 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
   const perms: Perms = { canControl: false, myStage, liaison: role === 'liaison' };
   const stage = data.stages.find((s) => s.id === myStage) ?? (role === 'stage_manager' ? data.stages[0] : undefined);
   const latest = ev.broadcasts.find((b) => now - Date.parse(b.created_at) < 3 * 3600e3);
-  const mine = useMemo(() => alerts(data, now, tz, (m) => hm(m, tz))
-    .filter((a) => (role === 'liaison' ? data.tasks.find((t) => t.id === a.taskId)?.owner === 'liaison' : a.stageId === myStage && data.tasks.find((t) => t.id === a.taskId)?.owner === 'stage')),
-  [data, now, tz, role, myStage]);
+  const keep = (a: { stageId: string | null; taskId?: string }) => {
+    const t = data.tasks.find((x) => x.id === a.taskId);
+    return role === 'liaison' ? t?.owner === 'liaison' : t?.owner === 'stage' && a.stageId === myStage;
+  };
+  const attn = attentionCount(data, now, tz, keep, role === 'liaison' ? () => false : (id) => id === myStage);
+  const [attnOpen, setAttnOpen] = useState(false);
+  const jump = (slotId: string) => { setTab('run'); setF({ q: '', stage: '', hour: '', status: 'all' }); jumpToSlot(slotId); };
 
   return (
     <>
@@ -50,11 +54,12 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
         {latest && <div className={`bcast ${latest.urgent ? 'urgent' : ''}`} role="status"><div className="small muted">War room · {fmtAgo(latest.created_at, now)}</div><div style={{ fontWeight: 700 }}>{latest.message}</div></div>}
         {data.loading ? <p className="muted">Loading…</p> : data.error ? <div className="err">{data.error}</div> : (
           <>
-            {mine.length > 0 && (
-              <section className="card stack alerts" style={{ gap: 4 }}>
-                {mine.slice(0, 6).map((a) => <div key={a.key} className={`alert ${a.level}`}>{a.level === 'red' ? '●' : '○'} {a.text}</div>)}
-              </section>
-            )}
+            <button type="button" className={`sum stagecard attn ${attn.red ? 'red' : attn.total ? 'amber' : 'green'}`} onClick={() => setAttnOpen(true)} aria-haspopup="dialog">
+              <b className="sum-name">Needs attention</b>
+              <span className="sum-line"><b>{attn.list.length}</b> ({attn.red} urgent){role === 'stage_manager' ? ` · ${attn.reqs.length} req open` : ''}</span>
+              <span className="small" aria-hidden>›</span>
+            </button>
+            {attnOpen && <AttentionPanel data={data} perms={perms} tz={tz} now={now} keep={keep} reqStage={role === 'liaison' ? () => false : (id) => id === myStage} onJump={role === 'stage_manager' ? jump : undefined} onClose={() => setAttnOpen(false)} />}
             {role === 'stage_manager' && !stage && <div className="card">No stage is assigned to you yet. Ask the war room.</div>}
             {role === 'stage_manager' && stage && tab === 'run' && <><FilterBar f={f} set={setF} data={data} tz={tz} showStage={false} /><StageBoard stage={stage} data={data} perms={perms} tz={tz} now={now} big f={f} /></>}
             {role === 'stage_manager' && stage && tab === 'reqs' && <Requirements stage={stage} data={data} perms={perms} tz={tz} />}

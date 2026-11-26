@@ -186,10 +186,15 @@ export async function setTask(taskId: string, done: boolean, note?: string) {
 }
 
 // What needs attention right now: overdue checks, recording not rolling on a live recording act
-export interface Alert { key: string; level: 'red' | 'amber'; text: string; stageId: string | null; taskId?: string }
+export interface Alert { key: string; level: 'red' | 'amber'; text: string; stageId: string | null; taskId?: string; slotId?: string | null }
 export function alerts(data: ShowData, now: number, tz: string, fmt: (ms: number) => string): Alert[] {
   const out: Alert[] = [];
   const stageOfArtist = (aid: string | null) => data.slots.find((s) => s.artist_id === aid)?.stage_id ?? null;
+  // the artist's next (or last) slot, to jump to
+  const slotOfArtist = (aid: string | null) => {
+    const list = data.slots.filter((s) => s.artist_id === aid).sort((a, b) => Date.parse(a.planned_start) - Date.parse(b.planned_start));
+    return (list.find((s) => s.status === 'upcoming' || s.status === 'live') ?? list[list.length - 1])?.id ?? null;
+  };
   for (const t of data.tasks) {
     if (t.done) continue;
     const due = taskDue(t, data.proj);
@@ -199,11 +204,11 @@ export function alerts(data: ShowData, now: number, tz: string, fmt: (ms: number
     const who = slot ? slot.title : data.artist(t.artist_id)?.name ?? '';
     const overdue = Math.round((now - due) / MIN);
     if (t.kind === 'rec_start' && slot?.status === 'live') {
-      out.push({ key: t.id, level: 'red', text: `${who}: live but recording not started`, stageId: t.stage_id, taskId: t.id });
+      out.push({ key: t.id, level: 'red', text: `${who}: live but recording not started`, stageId: t.stage_id, taskId: t.id, slotId: t.slot_id });
     } else if (t.kind === 'rec_saved' && slot?.status === 'done') {
-      out.push({ key: t.id, level: 'red', text: `${who}: recording not confirmed saved`, stageId: t.stage_id, taskId: t.id });
+      out.push({ key: t.id, level: 'red', text: `${who}: recording not confirmed saved`, stageId: t.stage_id, taskId: t.id, slotId: t.slot_id });
     } else if (overdue >= 1) {
-      out.push({ key: t.id, level: overdue >= 10 ? 'red' : 'amber', text: `${who}: ${TASK_LABEL[t.kind]} due ${fmt(due)} (${overdue} min late)`, stageId: t.stage_id ?? stageOfArtist(t.artist_id), taskId: t.id });
+      out.push({ key: t.id, level: overdue >= 10 ? 'red' : 'amber', text: `${who}: ${TASK_LABEL[t.kind]} due ${fmt(due)} (${overdue} min late)`, stageId: t.stage_id ?? stageOfArtist(t.artist_id), taskId: t.id, slotId: t.slot_id ?? slotOfArtist(t.artist_id) });
     }
   }
   void tz;

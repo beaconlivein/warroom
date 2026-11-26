@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { DateTime } from 'luxon';
 import { supabase, friendlyError } from '../lib/supabase';
 import { toast } from '../lib/eventCtx';
+import { Sheet } from './ui';
 import {
-  KIND_LABEL, LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
+  alerts as buildAlerts, KIND_LABEL, LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
   type Artist, type Projected, type ShowData, type Slot, type SlotKind, type Stage, type Task,
 } from '../lib/show';
 
@@ -126,7 +127,7 @@ function SlotRow({ r, data, perms, tz, now, mine, big, busy, act }: { r: Project
   const plannedHm = hmIso(s.planned_start, tz);
   const shown = hm(r.start, tz);
   return (
-    <li className={`ros-row st-${s.status} k-${s.kind} ${big ? 'big' : ''}`}>
+    <li id={`slot-${s.id}`} className={`ros-row st-${s.status} k-${s.kind} ${big ? 'big' : ''}`}>
       <div className="ros-time">
         <b>{shown}</b>
         {r.late > 0 && s.status === 'upcoming' ? <><s className="small">{plannedHm}</s><span className="late">{fmtLate(r.late)}</span></> : null}
@@ -551,4 +552,69 @@ export function useNarrow(px = 760) {
     return () => mq.removeEventListener('change', on);
   }, [q]);
   return n;
+}
+
+// "Needs attention": everything late or missing right now, tick it in place or jump to the act
+export function attentionCount(data: ShowData, now: number, tz: string, keep: (a: { stageId: string | null; taskId?: string }) => boolean, reqStage?: (stageId: string) => boolean) {
+  const list = buildAlerts(data, now, tz, (m) => hm(m, tz)).filter(keep);
+  const reqs = data.reqs.filter((r) => !r.done && (!reqStage || reqStage(r.stage_id)));
+  return { list, reqs, red: list.filter((a) => a.level === 'red').length, total: list.length + reqs.length };
+}
+
+export function AttentionPanel({ data, perms, tz, now, keep, reqStage, onJump, onClose }: {
+  data: ShowData; perms: Perms; tz: string; now: number;
+  keep: (a: { stageId: string | null; taskId?: string }) => boolean; reqStage?: (stageId: string) => boolean;
+  onJump?: (slotId: string) => void; onClose: () => void;
+}) {
+  const { list, reqs } = attentionCount(data, now, tz, keep, reqStage);
+  const stageName = (id: string | null) => (id ? data.stages.find((s) => s.id === id)?.name ?? '' : '');
+  const toggleReq = async (id: string, done: boolean) => {
+    const { data: u } = await supabase.auth.getUser();
+    const { error } = await supabase.from('show_requirements').update({ done, done_by: done ? u.user?.id : null, done_at: done ? new Date().toISOString() : null }).eq('id', id);
+    if (error) toast(friendlyError(error));
+    data.reload();
+  };
+  const groups: [string, typeof list][] = [['Urgent', list.filter((a) => a.level === 'red')], ['Late', list.filter((a) => a.level === 'amber')]];
+  return (
+    <Sheet title={`Needs attention (${list.length + reqs.length})`} onClose={onClose}>
+      <div className="stack attn-list">
+        {list.length + reqs.length === 0 && <p className="muted">All clear. Nothing late right now.</p>}
+        {groups.map(([g, items]) => items.length === 0 ? null : (
+          <section key={g} className="stack" style={{ gap: 6 }}>
+            <h3 style={{ margin: 0 }} className={g === 'Urgent' ? 'redtxt' : 'ambtxt'}>{g} · {items.length}</h3>
+            {items.map((a) => {
+              const t = data.tasks.find((x) => x.id === a.taskId);
+              return (
+                <div key={a.key} className={`attn-item ${a.level}`}>
+                  <div className="grow"><div className="small muted">{stageName(a.stageId)}</div><b>{a.text}</b></div>
+                  {t && <TaskChip t={t} data={data} perms={perms} tz={tz} now={now} label="Tick" />}
+                  {a.slotId && onJump && <button className="btn sm" onClick={() => { onClose(); onJump(a.slotId!); }}>Go to act</button>}
+                </div>
+              );
+            })}
+          </section>
+        ))}
+        {reqs.length > 0 && (
+          <section className="stack" style={{ gap: 6 }}>
+            <h3 style={{ margin: 0 }}>Stage requirements open · {reqs.length}</h3>
+            {reqs.map((r) => (
+              <label key={r.id} className="attn-item amber check">
+                <input type="checkbox" checked={r.done} disabled={!canStage(perms, r.stage_id)} onChange={(e) => toggleReq(r.id, e.target.checked)} />
+                <span className="grow"><span className="small muted">{stageName(r.stage_id)}</span><br /><b>{r.text}</b></span>
+              </label>
+            ))}
+          </section>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+export function jumpToSlot(slotId: string) {
+  const go = (tries: number) => {
+    const el = document.getElementById(`slot-${slotId}`);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500); }
+    else if (tries > 0) setTimeout(() => go(tries - 1), 150);
+  };
+  go(10);
 }

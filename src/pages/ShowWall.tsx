@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useEv, useNow } from '../lib/eventCtx';
-import { alerts, isAct, LIAISON_KINDS, TASK_LABEL, taskDue, useShow, type Artist, type Slot, type Stage, type TaskKind } from '../lib/show';
-import { ArtistCard, ArtistEditor, FilterBar, Requirements, SlotEditor, StageTick, TaskChip, Timeline, artistMatches, hm, slotMatches, useNarrow, useShowFilter, type Perms, type ShowFilter } from '../components/Show';
+import { isAct, LIAISON_KINDS, TASK_LABEL, taskDue, useShow, type Artist, type Slot, type Stage, type TaskKind } from '../lib/show';
+import { ArtistCard, ArtistEditor, AttentionPanel, FilterBar, attentionCount, jumpToSlot, Requirements, SlotEditor, StageTick, TaskChip, Timeline, artistMatches, hm, slotMatches, useNarrow, useShowFilter, type Perms, type ShowFilter } from '../components/Show';
 import { Sheet } from '../components/ui';
 import { fmtTime } from '../lib/time';
 
@@ -18,9 +18,15 @@ export default function ShowWall() {
   const [f, setF] = useShowFilter(e.id);
   const narrow = useNarrow();
   const [pick, setPick] = useState('');
-  const [showAll, setShowAll] = useState(false);
+  const [attnOpen, setAttnOpen] = useState(false);
   const perms: Perms = { canControl: ev.me.canControl, myStage: null, liaison: false };
-  const list = useMemo(() => alerts(data, now, tz, (m) => hm(m, tz)), [data, now, tz]);
+  const attn = useMemo(() => attentionCount(data, now, tz, () => true), [data, now, tz]);
+  const jump = (slotId: string) => {
+    const sl = data.slots.find((x) => x.id === slotId);
+    setView('run'); setF({ q: '', stage: '', hour: '', status: 'all' });
+    if (sl) setPick(sl.stage_id);
+    jumpToSlot(slotId);
+  };
 
   if (data.loading) return <main className="page"><p className="muted">Loading show…</p></main>;
   if (data.error) return <main className="page"><div className="err">{data.error}</div></main>;
@@ -38,27 +44,22 @@ export default function ShowWall() {
           const p = data.byStage.get(s.id)!;
           const tone = p.behind >= 10 ? 'red' : p.behind > 0 ? 'amber' : 'green';
           return (
-            <div key={s.id} className={`sum stagecard ${tone}`}>
+            <button key={s.id} type="button" className={`sum stagecard ${tone} ${f.stage === s.id ? 'picked' : ''}`} aria-pressed={f.stage === s.id}
+              title={f.stage === s.id ? 'Show both stages' : `Show only ${s.name}`} onClick={() => { setView('run'); setF({ ...f, stage: f.stage === s.id ? '' : s.id }); }}>
               <b className="sum-name">{s.name}</b>
               <span className="sum-line">{p.live ? <><b className="livedot">LIVE</b> {p.live.slot.title}</> : p.next ? <>Next {p.next.slot.title} {hm(p.next.start, tz)}</> : 'Finished'}</span>
               <span className={`behind sm ${tone}`}>{p.behind > 0 ? `${p.behind} min behind` : 'On time'}</span>
-            </div>
+            </button>
           );
         })}
-        <div className={`sum stagecard attn ${list.some((a) => a.level === 'red') ? 'red' : list.length ? 'amber' : 'green'}`} title="Needs attention">
+        <button type="button" className={`sum stagecard attn ${attn.red ? 'red' : attn.total ? 'amber' : 'green'}`} onClick={() => setAttnOpen(true)} aria-haspopup="dialog">
           <b className="sum-name">Needs attention</b>
-          <span className="sum-line"><b>{list.length}</b> ({list.filter((a) => a.level === 'red').length} urgent) · {data.reqs.filter((r) => !r.done).length} req open</span>
-        </div>
+          <span className="sum-line"><b>{attn.list.length}</b> ({attn.red} urgent) · {attn.reqs.length} req open</span>
+          <span className="small" aria-hidden>›</span>
+        </button>
       </section>
 
-      {list.length > 0 && (
-        <section className="card stack alerts" style={{ gap: 4 }} aria-label="Needs attention">
-          {list.slice(0, showAll ? 50 : 3).map((a) => (
-            <div key={a.key} className={`alert ${a.level}`}>{a.level === 'red' ? '●' : '○'} {a.stageId ? `${data.stages.find((s) => s.id === a.stageId)?.name ?? ''} · ` : ''}{a.text}</div>
-          ))}
-          {list.length > 3 && <button className="btn sm ghost" style={{ justifySelf: 'start' }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Show less' : `Show all ${list.length}`}</button>}
-        </section>
-      )}
+      {attnOpen && <AttentionPanel data={data} perms={perms} tz={tz} now={now} keep={() => true} onJump={jump} onClose={() => setAttnOpen(false)} />}
 
       <nav className="seg" aria-label="Show views">
         {tabs.map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}

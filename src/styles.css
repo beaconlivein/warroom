@@ -256,3 +256,9 @@ table.t th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
   .sumstrip .sum.stagecard { flex-basis: calc(100% - 0px); }
 }
 .show.stack, .show .stack { grid-template-columns: minmax(0, 1fr); }
+button.sum { font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+button.sum:hover { filter: brightness(1.08); }
+.sum.picked { box-shadow: 0 0 0 3px var(--blue); }
+.attn-item { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--panel2); border-left: 5px solid var(--line); }
+.attn-item.red { border-left-color: var(--red); } .attn-item.amber { border-left-color: var(--amber); }
+.ros-row.flash { box-shadow: 0 0 0 4px var(--amber); transition: box-shadow 0.3s; }
