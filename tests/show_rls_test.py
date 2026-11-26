@@ -47,6 +47,7 @@ for k, uid in U.items():
     psql(f"insert into auth.users (id, email, aud, role, instance_id, confirmation_token, recovery_token, email_change_token_new, email_change) values ('{uid}', '{k}@show.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000', '', '', '', '')")
 psql(f"update public.profiles set is_owner = (id = '{U['owner']}') where email like '%@show.test'")
 EID = val("select id from events where name = 'TOCF Hyderabad'")
+psql(f"delete from show_log where event_id = '{EID}'")
 MAIN = val(f"select id from show_stages where event_id = '{EID}' and name = 'Main Stage'")
 PIT = val(f"select id from show_stages where event_id = '{EID}' and name = 'The Pit'")
 psql(f"""insert into event_members (event_id, user_id, role, dept_key, stage_id) values
