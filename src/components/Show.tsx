@@ -438,6 +438,11 @@ export function FilterBar({ f, set, data, tz, showStage = true, extra }: { f: Sh
   data.proj.forEach((r) => { if (r.slot.status !== 'skipped') hours.add(hourOf(r.start, tz)); });
   const list = [...hours].sort((a, b) => a - b);
   const active = f.q || f.stage || f.hour !== '' || f.status !== 'all';
+  // every artist and act this person can see, for the pick list
+  const names = [...new Set([
+    ...data.artists.map((a) => a.name),
+    ...data.slots.filter((x) => x.kind !== 'break' && x.kind !== 'changeover' && x.kind !== 'host_link').map((x) => x.title),
+  ])].sort((a, b) => a.localeCompare(b));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // keep the filter bar and the stage headers just below the app's top bar
@@ -453,7 +458,8 @@ export function FilterBar({ f, set, data, tz, showStage = true, extra }: { f: Sh
   });
   return (
     <div className="filterbar" role="search" ref={ref}>
-      <input className="in grow" type="search" placeholder="Search artist or act" value={f.q} onChange={(e) => set({ ...f, q: e.target.value })} aria-label="Search artist or act" />
+      <input className="in grow" type="search" placeholder="Search or pick artist / act" value={f.q} onChange={(e) => set({ ...f, q: e.target.value })} aria-label="Search artist or act" list="bwr-names" />
+      <datalist id="bwr-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
       {showStage && (
         <select className="in" value={f.stage} onChange={(e) => set({ ...f, stage: e.target.value })} aria-label="Stage filter">
           <option value="">All stages</option>{data.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}

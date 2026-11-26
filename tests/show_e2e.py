@@ -104,6 +104,8 @@ with sync_playwright() as p:
     # side by side: at least one time row has acts on both stages
     both = owner.locator(".tl-row").evaluate_all("rows => rows.filter(r => [...r.querySelectorAll('.tl-cell')].every(c => c.children.length > 0)).length")
     ok("timeline puts both stages side by side on shared rows", both >= 1, both)
+    picks = owner.locator("#bwr-names option").evaluate_all("o => o.map(x => x.value)")
+    ok("search box has a pick list of artists and acts", "Biswa Kalyan Rath" in picks and "Tushar Basra" in picks and "Break 1" not in picks, picks[:5])
     owner.get_by_label("Search artist or act").fill("biswa"); owner.wait_for_timeout(300)
     ok("search finds Biswa only", owner.locator(".ros-row").count() == 1 and "Biswa" in owner.locator(".ros-row").first.inner_text(), owner.locator(".ros-row").count())
     owner.get_by_role("button", name="Clear").click(); owner.wait_for_timeout(300)
@@ -152,6 +154,8 @@ with sync_playwright() as p:
     ok("SM1 tapping HMU changes nothing", psql(f"select done from show_tasks t join show_artists a on a.id=t.artist_id where a.event_id='{EID}' and a.name='Sai Kiran' and t.kind='hmu'") == "f")
     md = sm1.locator(".ros-row", has_text="Mohammad Hussain")
     ok("recording act shows recording checks", md.get_by_text("● Rec").is_visible() and md.get_by_role("button", name=re.compile("Rec on")).is_visible())
+    sm_picks = sm1.locator("#bwr-names option").evaluate_all("o => o.map(x => x.value)")
+    ok("stage manager pick list has only their stage", "Swati Sachdeva" in sm_picks and "Tushar Basra" not in sm_picks, sm_picks[:5])
     sm1.get_by_label("Search artist or act").fill("swati"); sm1.wait_for_timeout(300)
     ok("stage manager search finds Swati only", sm1.locator(".ros-row").count() == 1)
     sm1.get_by_label("Search artist or act").fill("tushar"); sm1.wait_for_timeout(300)
