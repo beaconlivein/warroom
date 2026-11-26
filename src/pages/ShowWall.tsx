@@ -18,6 +18,7 @@ export default function ShowWall() {
   const [f, setF] = useShowFilter(e.id);
   const narrow = useNarrow();
   const [pick, setPick] = useState('');
+  const [showAll, setShowAll] = useState(false);
   const perms: Perms = { canControl: ev.me.canControl, myStage: null, liaison: false };
   const list = useMemo(() => alerts(data, now, tz, (m) => hm(m, tz)), [data, now, tz]);
 
@@ -31,35 +32,31 @@ export default function ShowWall() {
   const tabs: [View, string][] = [['run', 'Run of show'], ['checklist', 'Checklist'], ['artists', 'Artists'], ['reqs', 'Requirements'], ...(ev.me.canControl ? [['edit', 'Edit line-up'] as [View, string]] : [])];
   return (
     <main className="page wide stack show">
-      <section className="row" style={{ alignItems: 'flex-end', gap: 20 }}>
-        <div><div className="small muted">{tz}</div><div className="clock">{fmtTime(new Date(now).toISOString(), tz)}</div></div>
-        <div className="grow row" style={{ gap: 12 }}>
-          {data.stages.map((s) => {
-            const p = data.byStage.get(s.id)!;
-            return (
-              <div key={s.id} className={`card stagecard ${p.behind >= 10 ? 'red' : p.behind > 0 ? 'amber' : ''}`}>
-                <div className="row"><b className="grow">{s.name}</b><span className="small muted">{s.manager_label}</span></div>
-                <div className="big">{p.live ? p.live.slot.title : 'Nothing live'}</div>
-                <div className="small">{p.live ? `live since ${hm(p.live.start, tz)}` : p.next ? `next ${p.next.slot.title} at ${hm(p.next.start, tz)}` : 'Stage finished'}</div>
-                <div className={`behind ${p.behind >= 10 ? 'red' : p.behind > 0 ? 'amber' : 'green'}`}>{p.behind > 0 ? `${p.behind} min behind` : 'On time'}</div>
-              </div>
-            );
-          })}
-          <div className={`card stagecard ${list.some((a) => a.level === 'red') ? 'red' : list.length ? 'amber' : ''}`}>
-            <b>Needs attention</b>
-            <div className="big">{list.length}</div>
-            <div className="small">{list.filter((a) => a.level === 'red').length} urgent · {data.reqs.filter((r) => !r.done).length} stage requirements open</div>
-          </div>
+      <section className="sumstrip" aria-label="Show summary">
+        <div className="sum clockchip"><span className="sum-k">{fmtTime(new Date(now).toISOString(), tz)}</span><span className={`sync ${data.live ? '' : 'poll'}`} title={data.live ? 'Live' : 'Refreshing every 15 s'}><i /></span></div>
+        {data.stages.map((s) => {
+          const p = data.byStage.get(s.id)!;
+          const tone = p.behind >= 10 ? 'red' : p.behind > 0 ? 'amber' : 'green';
+          return (
+            <div key={s.id} className={`sum stagecard ${tone}`}>
+              <b className="sum-name">{s.name}</b>
+              <span className="sum-line">{p.live ? <><b className="livedot">LIVE</b> {p.live.slot.title}</> : p.next ? <>Next {p.next.slot.title} {hm(p.next.start, tz)}</> : 'Finished'}</span>
+              <span className={`behind sm ${tone}`}>{p.behind > 0 ? `${p.behind} min behind` : 'On time'}</span>
+            </div>
+          );
+        })}
+        <div className={`sum stagecard attn ${list.some((a) => a.level === 'red') ? 'red' : list.length ? 'amber' : 'green'}`} title="Needs attention">
+          <b className="sum-name">Needs attention</b>
+          <span className="sum-line"><b>{list.length}</b> ({list.filter((a) => a.level === 'red').length} urgent) · {data.reqs.filter((r) => !r.done).length} req open</span>
         </div>
-        <span className={`sync ${data.live ? '' : 'poll'}`}><i />{data.live ? 'Live' : 'Refreshing every 15 s'}</span>
       </section>
 
       {list.length > 0 && (
         <section className="card stack alerts" style={{ gap: 4 }} aria-label="Needs attention">
-          {list.slice(0, 12).map((a) => (
+          {list.slice(0, showAll ? 50 : 3).map((a) => (
             <div key={a.key} className={`alert ${a.level}`}>{a.level === 'red' ? '●' : '○'} {a.stageId ? `${data.stages.find((s) => s.id === a.stageId)?.name ?? ''} · ` : ''}{a.text}</div>
           ))}
-          {list.length > 12 && <div className="small muted">and {list.length - 12} more in the Checklist</div>}
+          {list.length > 3 && <button className="btn sm ghost" style={{ justifySelf: 'start' }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Show less' : `Show all ${list.length}`}</button>}
         </section>
       )}
 

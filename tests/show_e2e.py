@@ -206,7 +206,7 @@ with sync_playwright() as p:
     owner.get_by_role("heading", name="Main Stage").wait_for()
     owner.wait_for_timeout(1500)
     ok("war room: Main Stage caught up after the short set", "On time" in owner.locator(".stagecard", has_text="Main Stage").inner_text())
-    ok("war room counts the open requirement", "1 stage requirements open" in owner.locator(".stagecard", has_text="Needs attention").inner_text())
+    ok("war room counts the open requirement", "1 req open" in owner.locator(".stagecard", has_text="Needs attention").inner_text())
     owner.get_by_role("button", name="Checklist").click()
     row = owner.locator("tr", has_text="Biswa Kalyan Rath")
     ok("checklist shows Biswa HMU done", row.locator(".tchip.done").count() >= 1)

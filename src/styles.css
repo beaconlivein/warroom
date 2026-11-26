@@ -238,3 +238,21 @@ table.t th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
 .tl-cell { min-height: 0; }
 .tl-cell:empty { border: 1px dashed var(--line); border-radius: 8px; min-height: 12px; opacity: 0.5; }
 @media (max-width: 760px) { .tl-head .tl-now { position: static; } .filterbar select.in { flex: 1 1 45%; } }
+
+/* compact show summary strip */
+.sumstrip { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.sum { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--panel); border: 2px solid var(--line); min-width: 0; flex: 1 1 auto; }
+.sum.green { border-color: color-mix(in srgb, var(--green) 60%, var(--line)); }
+.sum.amber { border-color: var(--amber); } .sum.red { border-color: var(--red); }
+.sum.clockchip { flex: 0 0 auto; }
+.sum-k { font-family: var(--cond); font-size: 1.4rem; font-weight: 800; line-height: 1; }
+.sum-name { font-family: var(--cond); font-size: 1.05rem; white-space: nowrap; }
+.sum-line { font-weight: 700; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.livedot { color: var(--blue); }
+.behind.sm { font-size: 0.85rem; padding: 2px 8px; }
+@media (max-width: 760px) {
+  .sum { flex: 1 1 100%; padding: 5px 8px; }
+  .sum.clockchip { flex: 0 0 auto; }
+  .sumstrip .sum.stagecard { flex-basis: calc(100% - 0px); }
+}
+.show.stack, .show .stack { grid-template-columns: minmax(0, 1fr); }
