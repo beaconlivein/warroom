@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useEv, useNow, registerToast } from '../lib/eventCtx';
-import { useShow } from '../lib/show';
+import { SM_LIAISON_KINDS, useShow } from '../lib/show';
 import { ArtistCard, AttentionPanel, FilterBar, attentionCount, jumpToSlot, Requirements, StageBoard, artistMatches, useShowFilter, type Perms } from '../components/Show';
 import { fmtTime, fmtAgo } from '../lib/time';
 
@@ -23,12 +23,15 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
     supabase.from('event_members').select('stage_id').eq('event_id', e.id).eq('user_id', ev.me.id).maybeSingle()
       .then(({ data: m }) => setMyStage((m as { stage_id: string | null } | null)?.stage_id ?? null));
   }, [role, e.id, ev.me.id]);
-  const perms: Perms = { canControl: false, myStage, liaison: role === 'liaison' };
+  const myArtists = new Set(data.slots.filter((x) => myStage && x.stage_id === myStage && x.artist_id).map((x) => x.artist_id as string));
+  const perms: Perms = { canControl: false, myStage, liaison: role === 'liaison', myArtists: role === 'stage_manager' ? myArtists : undefined };
   const stage = data.stages.find((s) => s.id === myStage) ?? (role === 'stage_manager' ? data.stages[0] : undefined);
   const latest = ev.broadcasts.find((b) => now - Date.parse(b.created_at) < 3 * 3600e3);
   const keep = (a: { stageId: string | null; taskId?: string }) => {
     const t = data.tasks.find((x) => x.id === a.taskId);
-    return role === 'liaison' ? t?.owner === 'liaison' : t?.owner === 'stage' && a.stageId === myStage;
+    if (role === 'liaison') return t?.owner === 'liaison';
+    if (t?.owner === 'liaison') return SM_LIAISON_KINDS.includes(t.kind) && !!t.artist_id && myArtists.has(t.artist_id);
+    return t?.owner === 'stage' && a.stageId === myStage;
   };
   const attn = attentionCount(data, now, tz, keep, role === 'liaison' ? () => false : (id) => id === myStage);
   const [attnOpen, setAttnOpen] = useState(false);

@@ -113,7 +113,11 @@ err("seed refuses to rebuild once the show started",
 # --- checklist ticks ---
 err("stage manager 1 cannot tick a Pit check", f"select show_task_set('{PIT_TASK}', true)", "sm1", "cannot tick")
 eq("stage manager 1 ticks own backstage check", f"select show_task_set('{MAIN_TASK}', true); select done from show_tasks where id = '{MAIN_TASK}'", "sm1", "t")
-err("stage manager cannot tick hair & make-up", f"select show_task_set('{LIA_TASK}', true)", "sm1", "cannot tick")
+LIA_CALL = val(f"select t.id from show_tasks t join show_artists a on a.id = t.artist_id where a.event_id = '{EID}' and a.name = 'Biswa Kalyan Rath' and t.kind = 'call'")
+err("other stage's manager cannot tick hair & make-up", f"select show_task_set('{LIA_TASK}', true)", "sm2", "cannot tick")
+eq("stage manager ticks hair & make-up for own artist", f"select show_task_set('{LIA_TASK}', true); select done from show_tasks where id = '{LIA_TASK}'", "sm1", "t")
+eq("...and can untick it", f"select show_task_set('{LIA_TASK}', false); select done from show_tasks where id = '{LIA_TASK}'", "sm1", "f")
+err("stage manager cannot tick the artist call (liaison only)", f"select show_task_set('{LIA_CALL}', true)", "sm1", "cannot tick")
 eq("liaison ticks hair & make-up", f"select show_task_set('{LIA_TASK}', true, 'all set'); select done || note from show_tasks where id = '{LIA_TASK}'", "lia", "trueall set")
 err("liaison cannot tick stage checks", f"select show_task_set('{MAIN_TASK}', false)", "lia", "cannot tick")
 eq("controller can tick anything", f"select show_task_set('{PIT_TASK}', true); select done from show_tasks where id = '{PIT_TASK}'", "ctrl", "t")

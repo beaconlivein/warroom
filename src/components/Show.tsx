@@ -4,16 +4,19 @@ import { supabase, friendlyError } from '../lib/supabase';
 import { toast } from '../lib/eventCtx';
 import { Sheet } from './ui';
 import {
-  alerts as buildAlerts, KIND_LABEL, LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
+  alerts as buildAlerts, KIND_LABEL, LIAISON_KINDS, SM_LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
   type Artist, type Projected, type ShowData, type Slot, type SlotKind, type Stage, type Task,
 } from '../lib/show';
 
 export const hm = (msv: number | null, tz: string) => (msv == null || isNaN(msv) ? '' : DateTime.fromMillis(msv).setZone(tz).toFormat('HH:mm'));
 const hmIso = (iso: string | null, tz: string) => (iso ? DateTime.fromISO(iso).setZone(tz).toFormat('HH:mm') : '');
 
-export interface Perms { canControl: boolean; myStage: string | null; liaison: boolean }
+// myArtists: artists with a slot on the stage manager's stage (they can also tick SM_LIAISON_KINDS for them)
+export interface Perms { canControl: boolean; myStage: string | null; liaison: boolean; myArtists?: Set<string> }
 export const canStage = (p: Perms, stageId: string | null) => p.canControl || (!!stageId && p.myStage === stageId);
-export const canTick = (p: Perms, t: Task) => p.canControl || (t.owner === 'liaison' ? p.liaison : canStage(p, t.stage_id));
+export const canTick = (p: Perms, t: Task) => p.canControl || (t.owner === 'liaison'
+  ? p.liaison || (SM_LIAISON_KINDS.includes(t.kind) && !!t.artist_id && !!p.myArtists?.has(t.artist_id))
+  : canStage(p, t.stage_id));
 
 async function run(f: () => Promise<void>, ok: string | null, reload: () => Promise<void>) {
   try { await f(); if (ok) toast(ok); } catch (e) { toast(friendlyError(e)); } finally { await reload(); }
