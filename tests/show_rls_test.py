@@ -68,20 +68,20 @@ PIT_ONLY_ARTIST_TASK = val(f"select t.id from show_tasks t join show_artists a o
 
 # --- the seed ---
 eq("seed: 2 stages", f"select count(*) from show_stages where event_id = '{EID}'", None, 2)
-eq("seed: 37 slots", f"select count(*) from show_slots where event_id = '{EID}'", None, 37)
-eq("seed: recording slots get start + saved checks", f"select count(*) from show_tasks where event_id = '{EID}' and kind in ('rec_start','rec_saved')", None, 8)
-eq("seed: Srijan and Nitin flagged for recording, no slot yet",
-   f"select count(*) from show_artists a where a.event_id = '{EID}' and a.recording and a.name in ('Srijan Kaushik','Nitin Mandal') and not exists (select 1 from show_slots s where s.artist_id = a.id)", None, 2)
+eq("seed: 38 slots", f"select count(*) from show_slots where event_id = '{EID}'", None, 38)
+eq("seed: recording slots get start + saved checks", f"select count(*) from show_tasks where event_id = '{EID}' and kind in ('rec_start','rec_saved')", None, 14)
+eq("seed: Srijan and Nitin recorded on The Pit",
+   f"select count(*) from show_slots s join show_artists a on a.id = s.artist_id join show_stages g on g.id = s.stage_id where a.event_id = '{EID}' and s.recording and g.name = 'The Pit' and a.name in ('Srijan Kaushik','Nitin Mandal')", None, 2)
 eq("seed: arrival due at call time, call due 60 min before",
    f"select bool_and(ar.due_at = a.call_at and c.due_at = a.call_at - interval '60 minutes') from show_artists a join show_tasks ar on ar.artist_id = a.id and ar.kind = 'arrival' join show_tasks c on c.artist_id = a.id and c.kind = 'call' where a.event_id = '{EID}'", None, "t")
-eq("seed: every scheduled artist has call, arrival, HMU, photo, shoot", f"select count(*) from show_tasks where event_id = '{EID}' and owner = 'liaison'", None, 105)
-eq("seed: unscheduled artists have no liaison tasks yet",
-   f"select count(*) from show_tasks t join show_artists a on a.id = t.artist_id where a.name in ('Srijan Kaushik','Nitin Mandal') and a.event_id = '{EID}'", None, 0)
+eq("seed: every scheduled artist has call, arrival, HMU, photo, shoot", f"select count(*) from show_tasks where event_id = '{EID}' and owner = 'liaison'", None, 120)
+eq("seed: panelist (Nishant) has call + arrival only; HMU sits on Lie Hard",
+   f"select string_agg(t.kind, ',' order by t.kind) from show_tasks t join show_artists a on a.id = t.artist_id where a.name = 'Nishant Suri' and a.event_id = '{EID}'", None, "arrival,call")
 
 # --- who sees what ---
 eq("owner sees both stages", f"select count(*) from show_stages where event_id = '{EID}'", "owner", 2)
 eq("viewer sees both stages", f"select count(*) from show_stages where event_id = '{EID}'", "viewer", 2)
-eq("POC sees the show", f"select count(*) from show_slots where event_id = '{EID}'", "poc", 37)
+eq("POC sees the show", f"select count(*) from show_slots where event_id = '{EID}'", "poc", 38)
 eq("stage manager 1 sees only Main Stage", f"select string_agg(name, ',') from show_stages where event_id = '{EID}'", "sm1", "Main Stage")
 eq("stage manager 1 sees only Main slots", f"select count(*) from show_slots where event_id = '{EID}' and stage_id <> '{MAIN}'", "sm1", 0)
 eq("stage manager 2 sees only Pit slots", f"select count(*) from show_slots where event_id = '{EID}' and stage_id <> '{PIT}'", "sm2", 0)
@@ -91,8 +91,8 @@ eq("stage manager 1 cannot see Pit-only artist (Tarang)", f"select count(*) from
 eq("stage manager cannot see war room checklist", f"select count(*) from items where event_id = '{EID}'", "sm1", 0)
 eq("stage manager cannot see incidents or members list", f"select count(*) from event_members where event_id = '{EID}'", "sm1", 1)
 eq("stage manager can open the event", f"select count(*) from events where id = '{EID}'", "sm1", 1)
-eq("liaison sees all artists", f"select count(*) from show_artists where event_id = '{EID}'", "lia", 23)
-eq("liaison sees both stages' line-up", f"select count(*) from show_slots where event_id = '{EID}'", "lia", 37)
+eq("liaison sees all artists", f"select count(*) from show_artists where event_id = '{EID}'", "lia", 27)
+eq("liaison sees both stages' line-up", f"select count(*) from show_slots where event_id = '{EID}'", "lia", 38)
 eq("liaison cannot see stage requirements", f"select count(*) from show_requirements where event_id = '{EID}'", "lia", 0)
 eq("liaison cannot see war room checklist", f"select count(*) from items where event_id = '{EID}'", "lia", 0)
 eq("outsider sees nothing", f"select count(*) from show_slots where event_id = '{EID}'", "outsider", 0)
@@ -131,7 +131,7 @@ err("stage manager cannot move a requirement to another stage", f"update show_re
 # --- line-up edits ---
 eq("stage manager cannot rename an act", f"update show_slots set title = 'x' where id = '{MAIN_SLOT}' returning id", "sm1", "")
 eq("...title unchanged", f"select title from show_slots where id = '{MAIN_SLOT}'", None, "Aadar Malik (host)")
-eq("controller renames Act 2", f"update show_slots set title = 'Act 2 – New Name' where event_id = '{EID}' and title = 'Act 2 (TBC)' returning title", "ctrl", "Act 2 – New Name")
+eq("controller renames Surprise Act 1", f"update show_slots set title = 'Surprise Act 1 – New Name' where event_id = '{EID}' and title = 'Surprise Act 1 (TBC)' returning title", "ctrl", "Surprise Act 1 – New Name")
 eq("liaison cannot edit artists", f"update show_artists set name = 'x' where event_id = '{EID}' returning id", "lia", "")
 eq("turning recording on adds the recording checks",
    f"update show_slots set recording = true where id = '{PIT_SLOT}'; select count(*) from show_tasks where slot_id = '{PIT_SLOT}' and kind like 'rec_%'", "ctrl", 2)
