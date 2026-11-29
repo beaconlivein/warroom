@@ -39,70 +39,68 @@ ARTISTS = {
     "KVizzing (Kumar Varun)": ("13:48", ("13:48", "14:18"), ("14:18", "14:48"), ("14:48", "15:18"), False),
     "Lie Hard (Gaurav Kapoor)": ("14:55", ("14:55", "15:25"), ("15:25", "15:55"), ("15:55", "16:25"), False),
     "Nishant Suri": ("14:55", G, G, G, False),
-    "Surprise Act 1 (TBC)": ("14:35", ("14:35", "14:55"), ("14:55", "15:15"), ("15:15", "16:05"), False),
-    "Surprise Act 2 (TBC)": ("15:40", ("15:40", "16:00"), ("16:00", "16:20"), ("16:20", "17:10"), False),
+    "Rahul S": ("13:48", G, G, G, False),
     "Nitin Mandal": ("15:55", ("15:55", "16:15"), ("16:15", "16:35"), ("16:35", "17:25"), True),
-    "Surprise Act 3 (TBC)": ("16:05", ("16:05", "16:25"), ("16:25", "16:45"), ("16:45", "17:35"), False),
     "Tarang Hardikar": ("16:15", ("16:15", "16:35"), ("16:35", "16:55"), ("16:55", "17:45"), True),
     "Srijan Kaushik": ("16:50", ("16:50", "17:10"), ("17:10", "17:30"), ("17:30", "18:20"), True),
-    "Surprise Act 4 (TBC)": ("17:00", ("17:00", "17:20"), ("17:20", "17:40"), ("17:40", "18:30"), False),
-    "Surprise Act 5 (TBC)": ("17:10", ("17:10", "17:30"), ("17:30", "17:50"), ("17:50", "18:40"), False),
 }
 # names used in the first line-up, renamed so ticks already made carry over
-RENAMES = {"Raj Shekhar": "Rajasekhar Mamidanna", "Anirban": "Anirban Dasgupta", "Urooj": "Urooj Ashfaq",
-           "Act 2 (TBC)": "Surprise Act 1 (TBC)", "Act 4 (TBC)": "Surprise Act 2 (TBC)"}
+RENAMES = {"Raj Shekhar": "Rajasekhar Mamidanna", "Anirban": "Anirban Dasgupta", "Urooj": "Urooj Ashfaq"}
 
 # (kind, title, artist or None, start, end, backstage, notes)
-MAIN = [
-    ("host", "Aadar Malik (host)", "Aadar Malik", "16:00", "16:10", "15:50", "Hyderabad Home Turf"),
-    ("set", "Mohammad Hussain", "Mohammad Hussain", "16:10", "16:22", "16:00", "Then The Pit at 6:31"),
-    ("set", "Vaibhav Sethia", "Vaibhav Sethia", "16:22", "16:37", "16:10", "On site from his 3:20 Pit set · then Lie Hard 4:55"),
-    ("set", "Rohit Swain", "Rohit Swain", "16:37", "16:49", "16:25", "Then The Pit at 6:41"),
-    ("set", "Rajasekhar Mamidanna", "Rajasekhar Mamidanna", "16:49", "17:09", "16:35", "On site from his 3:30 Pit set"),
-    # call sheet starts this at 5:08, 1 min before Rajasekhar ends; starts at 5:09 here so it isn't shown 1 min late
-    ("host_link", "Aadar Malik – back", "Aadar Malik", "17:09", "17:18", "16:55", "The Gala"),
-    ("set", "Nesan David", "Nesan David", "17:18", "17:33", "17:05", "Then The Pit at 6:26"),
-    ("set", "Sai Kiran", "Sai Kiran", "17:33", "17:48", "17:20", ""),
-    ("set", "Anirban Dasgupta", "Anirban Dasgupta", "17:48", "18:03", "17:35", ""),
-    ("set", "Urooj Ashfaq", "Urooj Ashfaq", "18:03", "18:23", "17:50", "On site from KVizzing"),
-    ("break", "Break", None, "18:23", "19:00", None, ""),
-    ("set", "Pratyush Chaubey", "Pratyush Chaubey", "19:00", "19:15", "18:50", "Double Bill · on site from Lie Hard"),
-    ("set", "Ravi Gupta", "Ravi Gupta", "19:15", "19:45", "19:05", "Headliner"),
-    ("set", "Swati Sachdeva", "Swati Sachdeva", "19:45", "19:57", "19:35", ""),
-    ("set", "Gaurav Kapoor", "Gaurav Kapoor", "19:57", "20:27", "19:45", "Headliner · on site from Lie Hard"),
-    ("host_link", "Aadar Malik – back", "Aadar Malik", "20:27", "20:37", "20:15", "Headliner"),
-    ("set", "Abhishek Kumar", "Abhishek Kumar", "20:37", "20:57", "20:25", "Headliner · on site from KVizzing"),
-    ("set", "Biswa Kalyan Rath", "Biswa Kalyan Rath", "20:57", "21:37", "20:45", "Headliner · closing"),
+def bs(t, lead=10):
+    """backstage call: 10 min before the slot (the day-schedule sheet gives no backstage times)"""
+    h, m = map(int, t.split(":")); m = h * 60 + m - lead
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+# Day schedule sheet (29 Nov, 2:33 PM). (kind, title, artist or None, start, end, notes); backstage = start - 10 min
+MAIN_ = [
+    ("host", "Aadar Malik (host)", "Aadar Malik", "16:00", "16:08", "Hyderabad Home Turf"),
+    ("set", "Mohammad Hussain", "Mohammad Hussain", "16:08", "16:20", ""),
+    ("set", "Sai Kiran", "Sai Kiran", "16:20", "16:32", "Sheet also lists him at 5:38 in The Gala with no time: 'need to add his slot'"),
+    ("set", "Rohit Swain", "Rohit Swain", "16:32", "16:44", "Then The Pit at 5:52"),
+    ("set", "Rajasekhar Mamidanna", "Rajasekhar Mamidanna", "16:44", "17:04", "On site from his 3:25 Pit set"),
+    ("host_link", "Aadar Malik – back", "Aadar Malik", "17:30", "17:38", "The Gala · sheet has nothing 5:04–5:30"),
+    ("set", "Nesan David", "Nesan David", "17:38", "17:48", "Also The Pit 3:20 and 5:47 (clashes with this set)"),
+    ("set", "Vaibhav Sethia", "Vaibhav Sethia", "17:48", "18:03", ""),
+    ("set", "Pratyush Chaubey", "Pratyush Chaubey", "18:03", "18:18", ""),
+    ("set", "Anirban Dasgupta", "Anirban Dasgupta", "18:18", "18:33", "Surprise act on The Pit at 4:20"),
+    ("set", "Urooj Ashfaq", "Urooj Ashfaq", "18:33", "18:53", "KVizzing 3:35, surprise act on The Pit 6:07"),
+    ("break", "Break", None, "18:53", "19:35", "Sheet: break 15–20 min"),
+    ("host_link", "Aadar Malik – back", "Aadar Malik", "19:35", "19:40", "Double Bill"),
+    ("set", "Ravi Gupta", "Ravi Gupta", "19:40", "20:10", "Surprise act on The Pit at 6:17"),
+    ("set", "Swati Sachdeva", "Swati Sachdeva", "20:10", "20:20", ""),
+    ("set", "Gaurav Kapoor", "Gaurav Kapoor", "20:20", "20:50", ""),
+    ("host_link", "Aadar Malik – back", "Aadar Malik", "20:50", "20:55", "Headliner"),
+    ("set", "Abhishek Kumar", "Abhishek Kumar", "20:55", "21:15", "Headliner"),
+    ("set", "Biswa Kalyan Rath", "Biswa Kalyan Rath", "21:15", "21:55", "Headliner · closing · surprise act on The Pit at 5:15"),
 ]
-PIT = [
-    ("host", "Tushar Basra (host) – open", "Tushar Basra", "15:15", "15:20", "15:05", ""),
-    ("set", "Vaibhav Sethia", "Vaibhav Sethia", "15:20", "15:30", "15:10", "Then Main Stage 4:22 and Lie Hard 4:55"),
-    ("set", "Rajasekhar Mamidanna", "Rajasekhar Mamidanna", "15:30", "15:40", "15:20", "Then Main Stage at 4:49"),
-    ("changeover", "Changeover (host)", None, "15:40", "15:48", None, ""),
-    ("show", "KVizzing – Kumar Varun", "KVizzing (Kumar Varun)", "15:48", "16:33", "15:33", "ft. Abhishek Kumar, Urooj Ashfaq, surprise panelist"),
-    ("changeover", "Changeover (host)", None, "16:33", "16:37", None, ""),
-    ("set", "Surprise Act 1 (TBC)", "Surprise Act 1 (TBC)", "16:37", "16:47", "16:25", ""),
-    ("changeover", "Changeover (host)", None, "16:47", "16:55", None, ""),
-    ("show", "Lie Hard – Gaurav Kapoor", "Lie Hard (Gaurav Kapoor)", "16:55", "17:40", "16:40", "ft. Nishant Suri, Pratyush Chaubey, Vaibhav Sethia"),
-    ("changeover", "Changeover (host)", None, "17:40", "17:44", None, ""),
-    ("set", "Surprise Act 2 (TBC)", "Surprise Act 2 (TBC)", "17:44", "17:56", "17:30", ""),
-    ("set", "Nitin Mandal", "Nitin Mandal", "17:56", "18:06", "17:45", ""),
-    ("set", "Surprise Act 3 (TBC)", "Surprise Act 3 (TBC)", "18:06", "18:16", "17:55", ""),
-    ("set", "Tarang Hardikar", "Tarang Hardikar", "18:16", "18:26", "18:05", ""),
-    ("set", "Nesan David", "Nesan David", "18:26", "18:31", "18:15", "On site from his Main Stage set"),
-    ("set", "Mohammad Hussain", "Mohammad Hussain", "18:31", "18:41", "18:20", "On site from his Main Stage set"),
-    ("set", "Rohit Swain", "Rohit Swain", "18:41", "18:51", "18:30", "On site from his Main Stage set"),
-    ("set", "Srijan Kaushik", "Srijan Kaushik", "18:51", "19:01", "18:40", ""),
-    ("set", "Surprise Act 4 (TBC)", "Surprise Act 4 (TBC)", "19:01", "19:11", "18:50", ""),
-    ("set", "Surprise Act 5 (TBC)", "Surprise Act 5 (TBC)", "19:11", "19:26", "19:00", ""),
+PIT_ = [
+    ("host", "Tushar Basra (host) – open", "Tushar Basra", "15:15", "15:20", ""),
+    ("set", "Nesan David", "Nesan David", "15:20", "15:25", ""),
+    ("set", "Rajasekhar Mamidanna", "Rajasekhar Mamidanna", "15:25", "15:35", "Then Main Stage at 4:44"),
+    ("show", "KVizzing – Kumar Varun", "KVizzing (Kumar Varun)", "15:35", "16:20", "ft. Urooj Ashfaq, Abhishek Kumar, Rahul S"),
+    ("set", "Surprise act – Anirban Dasgupta", "Anirban Dasgupta", "16:20", "16:30", "Surprise act"),
+    ("show", "Lie Hard – Gaurav Kapoor", "Lie Hard (Gaurav Kapoor)", "16:30", "17:15", "Panel as per call sheet: Nishant Suri, Pratyush Chaubey, Vaibhav Sethia"),
+    ("set", "Surprise act – Biswa Kalyan Rath", "Biswa Kalyan Rath", "17:15", "17:27", "Surprise act"),
+    ("set", "Nitin Mandal", "Nitin Mandal", "17:27", "17:32", ""),
+    ("set", "Surprise act – Aadar Malik (musical)", "Aadar Malik", "17:32", "17:42", "Surprise act"),
+    ("set", "Tarang Hardikar", "Tarang Hardikar", "17:42", "17:47", ""),
+    ("set", "Nesan David", "Nesan David", "17:47", "17:52", "Clashes with his Main Stage set 5:38–5:48"),
+    ("set", "Rohit Swain", "Rohit Swain", "17:52", "18:02", "On site from his Main Stage set"),
+    ("set", "Srijan Kaushik", "Srijan Kaushik", "18:02", "18:07", ""),
+    ("set", "Surprise act – Urooj Ashfaq", "Urooj Ashfaq", "18:07", "18:17", "Surprise act"),
+    ("set", "Surprise act – Ravi Gupta", "Ravi Gupta", "18:17", "18:32", "Surprise act"),
 ]
-STAGES = [("Main Stage", 1, "16:00", "21:37", "Manmeet Singh", MAIN), ("The Pit", 2, "15:15", "19:26", "Siddhant Chalana", PIT)]
-EV_START, EV_END = "15:15", "21:37"
+MAIN = [(k, t, a, s, e, None if k == "break" else bs(s), n) for k, t, a, s, e, n in MAIN_]
+PIT = [(k, t, a, s, e, bs(s), n) for k, t, a, s, e, n in PIT_]
+STAGES = [("Main Stage", 1, "16:00", "21:55", "Manmeet Singh", MAIN), ("The Pit", 2, "15:15", "18:32", "Siddhant Chalana", PIT)]
+EV_START, EV_END = "15:15", "21:55"
 
 out = [f"""-- TOCF Hyderabad · 29 Nov 2026 · show control line-up (from the Call sheet). Generated by scripts/build_hyd_seed.py.
 -- Run once in the Supabase SQL editor, after 0005_show_control.sql.
 -- Safe to run again before the show: it updates the line-up and keeps stages, requirements, stage managers
--- and liaison ticks. It refuses once any act has gone live.
+-- and liaison ticks. Mid-show, acts already live or done are kept and only upcoming ones are rebuilt.
 do $$
 declare eid uuid; owner_id uuid; st uuid; a uuid;
 begin
@@ -119,13 +117,11 @@ begin
            t.critical, t.photo_required, 'template', t.sort
     from public.template_items t;
   end if;
-  if exists (select 1 from public.show_slots where event_id = eid and status <> 'upcoming') then
-    raise exception 'The show has started (an act is live or done). Not rebuilding the line-up.';
-  end if;
-  -- slots are rebuilt (their stage checks come back with them); stages, requirements, invited stage
-  -- managers and the artists' liaison ticks are kept.
+  -- upcoming slots are rebuilt (their stage checks come back with them). Acts already live, done or skipped
+  -- are kept as they are, so this can run mid-show. Stages, requirements, invited stage managers and the
+  -- artists' liaison ticks are kept.
   update public.events set starts_at = {ts(EV_START)}, ends_at = {ts(EV_END)} where id = eid;
-  delete from public.show_slots where event_id = eid;
+  delete from public.show_slots where event_id = eid and status = 'upcoming';
 """]
 for old, new in RENAMES.items():
     out.append(f"  update public.show_artists set name = {q(new)} where event_id = eid and name = {q(old)} "
@@ -146,7 +142,9 @@ for name, sort, opens, closes, label, slots in STAGES:
         art = f"(select id from public.show_artists where event_id = eid and name = {q(artist)})" if artist else "null"
         rec = f"coalesce((select recording from public.show_artists where event_id = eid and name = {q(artist)}), false)" if artist else "false"
         out.append(f"  insert into public.show_slots (event_id, stage_id, sort, kind, title, artist_id, planned_start, planned_end, backstage_at, recording, notes) "
-                   f"values (eid, st, {j}, {q(kind)}, {q(title)}, {art}, {ts(s)}, {ts(e)}, {ts(bs)}, {rec}, {q(notes)});")
+                   f"select eid, st, {j}, {q(kind)}, {q(title)}, {art}, {ts(s)}, {ts(e)}, {ts(bs)}, {rec}, {q(notes)} "
+                   f"where not exists (select 1 from public.show_slots x where x.stage_id = st and x.title = {q(title)} and x.status <> 'upcoming' "
+                   f"and abs(extract(epoch from x.planned_start - {ts(s)})) < 3600);")
     out.append("  st := null;")
 out.append("  raise notice 'TOCF Hyderabad ready: event %', eid;\nend $$;\n")
 
