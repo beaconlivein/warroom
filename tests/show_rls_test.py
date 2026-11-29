@@ -42,6 +42,7 @@ def val(sql):
 # reset the Hyderabad line-up, then add test people
 subprocess.run(["psql", "-h", "localhost", "-p", PORT, "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1", "-f",
                 os.path.join(os.path.dirname(__file__), "..", "supabase", "seed_hyderabad.sql")], capture_output=True, check=True)
+psql("delete from incidents where title like 'SM test%'")
 psql("delete from auth.users where email like '%@show.test'")
 for k, uid in U.items():
     psql(f"insert into auth.users (id, email, aud, role, instance_id, confirmation_token, recovery_token, email_change_token_new, email_change) values ('{uid}', '{k}@show.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000', '', '', '', '')")
@@ -114,10 +115,13 @@ err("seed refuses to rebuild once the show started",
 err("stage manager 1 cannot tick a Pit check", f"select show_task_set('{PIT_TASK}', true)", "sm1", "cannot tick")
 eq("stage manager 1 ticks own backstage check", f"select show_task_set('{MAIN_TASK}', true); select done from show_tasks where id = '{MAIN_TASK}'", "sm1", "t")
 LIA_CALL = val(f"select t.id from show_tasks t join show_artists a on a.id = t.artist_id where a.event_id = '{EID}' and a.name = 'Biswa Kalyan Rath' and t.kind = 'call'")
-err("other stage's manager cannot tick hair & make-up", f"select show_task_set('{LIA_TASK}', true)", "sm2", "cannot tick")
-eq("stage manager ticks hair & make-up for own artist", f"select show_task_set('{LIA_TASK}', true); select done from show_tasks where id = '{LIA_TASK}'", "sm1", "t")
-eq("...and can untick it", f"select show_task_set('{LIA_TASK}', false); select done from show_tasks where id = '{LIA_TASK}'", "sm1", "f")
-err("stage manager cannot tick the artist call (liaison only)", f"select show_task_set('{LIA_CALL}', true)", "sm1", "cannot tick")
+err("stage manager cannot tick hair & make-up", f"select show_task_set('{LIA_TASK}', true)", "sm1", "cannot tick")
+err("stage manager cannot tick the artist call", f"select show_task_set('{LIA_CALL}', true)", "sm1", "cannot tick")
+eq("stage manager raises an incident", f"insert into incidents (event_id, level, dept_key, title, location) values ('{EID}', 2, 'control', 'SM test incident', 'Main Stage') returning level", "sm1", 2)
+err("liaison cannot raise an incident", f"insert into incidents (event_id, level, dept_key, title) values ('{EID}', 3, 'control', 'x')", "lia", "row-level security")
+OTHER = val("select id from auth.users where email = 'owner@beacon.test'")
+err("stage manager cannot raise an incident as someone else", f"insert into incidents (event_id, level, dept_key, title, raised_by) values ('{EID}', 3, 'control', 'SM test x', '{OTHER}')", "sm1", "row-level security")
+eq("war room sees the stage manager's incident", f"select count(*) from incidents where event_id = '{EID}' and title = 'SM test incident'", "poc", 1)
 eq("liaison ticks hair & make-up", f"select show_task_set('{LIA_TASK}', true, 'all set'); select done || note from show_tasks where id = '{LIA_TASK}'", "lia", "trueall set")
 err("liaison cannot tick stage checks", f"select show_task_set('{MAIN_TASK}', false)", "lia", "cannot tick")
 eq("controller can tick anything", f"select show_task_set('{PIT_TASK}', true); select done from show_tasks where id = '{PIT_TASK}'", "ctrl", "t")
@@ -154,5 +158,6 @@ subprocess.run(["psql", "-h", "localhost", "-p", PORT, "-U", "postgres", "-q", "
                 f"update show_slots set status='upcoming', actual_start=null, actual_end=null where event_id='{EID}'"], capture_output=True)
 subprocess.run(["psql", "-h", "localhost", "-p", PORT, "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1", "-f",
                 os.path.join(os.path.dirname(__file__), "..", "supabase", "seed_hyderabad.sql")], capture_output=True)
+psql("delete from incidents where title like 'SM test%'")
 print("\nALL PASSED" if not fails else f"\n{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

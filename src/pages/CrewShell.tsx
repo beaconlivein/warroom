@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useEv, useNow, registerToast } from '../lib/eventCtx';
-import { SM_LIAISON_KINDS, useShow } from '../lib/show';
+import { useShow } from '../lib/show';
+import { RaiseIncident } from '../components/Incidents';
 import { ArtistCard, AttentionPanel, FilterBar, attentionCount, jumpToSlot, Requirements, StageBoard, artistMatches, useShowFilter, type Perms } from '../components/Show';
 import { fmtTime, fmtAgo } from '../lib/time';
 
@@ -23,15 +24,13 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
     supabase.from('event_members').select('stage_id').eq('event_id', e.id).eq('user_id', ev.me.id).maybeSingle()
       .then(({ data: m }) => setMyStage((m as { stage_id: string | null } | null)?.stage_id ?? null));
   }, [role, e.id, ev.me.id]);
-  const myArtists = new Set(data.slots.filter((x) => myStage && x.stage_id === myStage && x.artist_id).map((x) => x.artist_id as string));
-  const perms: Perms = { canControl: false, myStage, liaison: role === 'liaison', myArtists: role === 'stage_manager' ? myArtists : undefined };
+  const perms: Perms = { canControl: false, myStage, liaison: role === 'liaison', smView: role === 'stage_manager' };
+  const [raise, setRaise] = useState(false);
   const stage = data.stages.find((s) => s.id === myStage) ?? (role === 'stage_manager' ? data.stages[0] : undefined);
   const latest = ev.broadcasts.find((b) => now - Date.parse(b.created_at) < 3 * 3600e3);
   const keep = (a: { stageId: string | null; taskId?: string }) => {
     const t = data.tasks.find((x) => x.id === a.taskId);
-    if (role === 'liaison') return t?.owner === 'liaison';
-    if (t?.owner === 'liaison') return SM_LIAISON_KINDS.includes(t.kind) && !!t.artist_id && myArtists.has(t.artist_id);
-    return t?.owner === 'stage' && a.stageId === myStage;
+    return role === 'liaison' ? t?.owner === 'liaison' : t?.owner === 'stage' && a.stageId === myStage;
   };
   const attn = attentionCount(data, now, tz, keep, role === 'liaison' ? () => false : (id) => id === myStage);
   const [attnOpen, setAttnOpen] = useState(false);
@@ -62,6 +61,7 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
               <span className="sum-line"><b>{attn.list.length}</b> ({attn.red} urgent){role === 'stage_manager' ? ` · ${attn.reqs.length} req open` : ''}</span>
               <span className="small" aria-hidden>›</span>
             </button>
+            {role === 'stage_manager' && <button type="button" className="btn danger" onClick={() => setRaise(true)}>Raise incident</button>}
             {attnOpen && <AttentionPanel data={data} perms={perms} tz={tz} now={now} keep={keep} reqStage={role === 'liaison' ? () => false : (id) => id === myStage} onJump={role === 'stage_manager' ? jump : undefined} onClose={() => setAttnOpen(false)} />}
             {role === 'stage_manager' && !stage && <div className="card">No stage is assigned to you yet. Ask the war room.</div>}
             {role === 'stage_manager' && stage && tab === 'run' && <><FilterBar f={f} set={setF} data={data} tz={tz} showStage={false} /><StageBoard stage={stage} data={data} perms={perms} tz={tz} now={now} big f={f} /></>}
@@ -79,6 +79,7 @@ export default function CrewShell({ role }: { role: 'stage_manager' | 'liaison' 
           </>
         )}
       </main>
+      {raise && <RaiseIncident onClose={() => setRaise(false)} defaultLocation={stage?.name} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </>
   );

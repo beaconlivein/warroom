@@ -4,19 +4,17 @@ import { supabase, friendlyError } from '../lib/supabase';
 import { toast } from '../lib/eventCtx';
 import { Sheet } from './ui';
 import {
-  alerts as buildAlerts, KIND_LABEL, LIAISON_KINDS, SM_LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
+  alerts as buildAlerts, KIND_LABEL, LIAISON_KINDS, TASK_LABEL, TASK_SHORT, fmtLate, isAct, setSlotStatus, setTask, taskDue,
   type Artist, type Projected, type ShowData, type Slot, type SlotKind, type Stage, type Task,
 } from '../lib/show';
 
 export const hm = (msv: number | null, tz: string) => (msv == null || isNaN(msv) ? '' : DateTime.fromMillis(msv).setZone(tz).toFormat('HH:mm'));
 const hmIso = (iso: string | null, tz: string) => (iso ? DateTime.fromISO(iso).setZone(tz).toFormat('HH:mm') : '');
 
-// myArtists: artists with a slot on the stage manager's stage (they can also tick SM_LIAISON_KINDS for them)
-export interface Perms { canControl: boolean; myStage: string | null; liaison: boolean; myArtists?: Set<string> }
+// smView: the stage manager's screen, which shows only stage checks (no artist call / arrival / HMU / photo / shoot)
+export interface Perms { canControl: boolean; myStage: string | null; liaison: boolean; smView?: boolean }
 export const canStage = (p: Perms, stageId: string | null) => p.canControl || (!!stageId && p.myStage === stageId);
-export const canTick = (p: Perms, t: Task) => p.canControl || (t.owner === 'liaison'
-  ? p.liaison || (SM_LIAISON_KINDS.includes(t.kind) && !!t.artist_id && !!p.myArtists?.has(t.artist_id))
-  : canStage(p, t.stage_id));
+export const canTick = (p: Perms, t: Task) => p.canControl || (t.owner === 'liaison' ? p.liaison : canStage(p, t.stage_id));
 
 async function run(f: () => Promise<void>, ok: string | null, reload: () => Promise<void>) {
   try { await f(); if (ok) toast(ok); } catch (e) { toast(friendlyError(e)); } finally { await reload(); }
@@ -116,9 +114,9 @@ export function StageBoard({ stage, data, perms, tz, now, big, f }: { stage: Sta
         </div>
       )}
       <ol className="ros">
-        {p.rows.filter((r) => !f || slotMatches(data, r, f, now, tz)).map((r) => <SlotRow key={r.slot.id} r={r} data={data} perms={perms} tz={tz} now={now} mine={mine} big={big} busy={busy === r.slot.id} act={act} />)}
+        {p.rows.filter((r) => !f || slotMatches(data, r, f, now, tz, perms.smView)).map((r) => <SlotRow key={r.slot.id} r={r} data={data} perms={perms} tz={tz} now={now} mine={mine} big={big} busy={busy === r.slot.id} act={act} />)}
       </ol>
-      {f && !p.rows.some((r) => slotMatches(data, r, f, now, tz)) && <p className="muted">Nothing matches these filters.</p>}
+      {f && !p.rows.some((r) => slotMatches(data, r, f, now, tz, perms.smView)) && <p className="muted">Nothing matches these filters.</p>}
     </section>
   );
 }
@@ -126,7 +124,7 @@ export function StageBoard({ stage, data, perms, tz, now, big, f }: { stage: Sta
 function SlotRow({ r, data, perms, tz, now, mine, big, busy, act }: { r: Projected; data: ShowData; perms: Perms; tz: string; now: number; mine: boolean; big?: boolean; busy: boolean; act: (s: Slot, st: Slot['status'], m: string) => Promise<void> }) {
   const s = r.slot;
   const [open, setOpen] = useState(false);
-  const tasks = tasksForSlot(data, s, true);
+  const tasks = tasksForSlot(data, s, !perms.smView);
   const plannedHm = hmIso(s.planned_start, tz);
   const shown = hm(r.start, tz);
   return (
@@ -396,20 +394,20 @@ const hourLabel = (h: number) => {
   return `${f(h)}–${f(h + 1)} ${h + 1 < 12 || h + 1 === 24 ? 'AM' : 'PM'}`;
 };
 
-function relatedTasks(data: ShowData, s: Slot) {
-  return data.tasks.filter((t) => t.slot_id === s.id || (t.owner === 'liaison' && s.artist_id && t.artist_id === s.artist_id));
+function relatedTasks(data: ShowData, s: Slot, stageOnly?: boolean) {
+  return data.tasks.filter((t) => t.slot_id === s.id || (!stageOnly && t.owner === 'liaison' && s.artist_id && t.artist_id === s.artist_id));
 }
 function taskOverdue(t: Task, data: ShowData, now: number) {
   const d = taskDue(t, data.proj);
   return !t.done && d != null && now > d + 60000;
 }
-export function slotOverdue(data: ShowData, r: Projected, now: number) {
+export function slotOverdue(data: ShowData, r: Projected, now: number, stageOnly?: boolean) {
   const s = r.slot;
   if (s.status === 'upcoming' && now > Date.parse(s.planned_start) + 60000) return true;
   if (s.status === 'live' && now > Date.parse(s.planned_end) + 60000) return true;
-  return relatedTasks(data, s).some((t) => taskOverdue(t, data, now));
+  return relatedTasks(data, s, stageOnly).some((t) => taskOverdue(t, data, now));
 }
-export function slotMatches(data: ShowData, r: Projected, f: ShowFilter, now: number, tz: string) {
+export function slotMatches(data: ShowData, r: Projected, f: ShowFilter, now: number, tz: string, stageOnly?: boolean) {
   const s = r.slot;
   if (f.stage && s.stage_id !== f.stage) return false;
   if (f.hour !== '' && hourOf(r.start, tz) !== Number(f.hour)) return false;
@@ -420,8 +418,8 @@ export function slotMatches(data: ShowData, r: Projected, f: ShowFilter, now: nu
   }
   if (f.status === 'live') return s.status === 'live';
   if (f.status === 'done') return s.status === 'done';
-  if (f.status === 'pending') return s.status === 'upcoming' || s.status === 'live' || relatedTasks(data, s).some((t) => !t.done);
-  if (f.status === 'overdue') return slotOverdue(data, r, now);
+  if (f.status === 'pending') return s.status === 'upcoming' || s.status === 'live' || relatedTasks(data, s, stageOnly).some((t) => !t.done);
+  if (f.status === 'overdue') return slotOverdue(data, r, now, stageOnly);
   return true;
 }
 export function artistMatches(data: ShowData, a: Artist, f: ShowFilter, now: number, tz: string) {

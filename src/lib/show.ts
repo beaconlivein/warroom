@@ -33,8 +33,6 @@ export const TASK_SHORT: Record<TaskKind, string> = {
   call: 'Call', arrival: 'Arrived', hmu: 'HMU', photo: 'Photo', shoot: 'Shoot', backstage: 'Backstage', rec_start: 'Rec on', rec_saved: 'Rec saved',
 };
 export const LIAISON_KINDS: TaskKind[] = ['call', 'arrival', 'hmu', 'photo', 'shoot'];
-// artist checks the artist's stage manager can tick as well as the liaison
-export const SM_LIAISON_KINDS: TaskKind[] = ['hmu', 'photo', 'shoot'];
 export const KIND_LABEL: Record<SlotKind, string> = {
   host: 'Host', set: 'Set', show: 'Show', host_link: 'Host link', break: 'Break', changeover: 'Changeover',
 };

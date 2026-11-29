@@ -13,12 +13,12 @@ const LEVEL_HELP: Record<number, string> = {
   4: 'For the record: lost item, guest complaint',
 };
 
-export function RaiseIncident({ onClose }: { onClose: () => void }) {
+export function RaiseIncident({ onClose, defaultLocation }: { onClose: () => void; defaultLocation?: string }) {
   const ev = useEv();
   const [level, setLevel] = useState(3);
   const [dept, setDept] = useState(ev.me.dept || 'control');
   const [title, setTitle] = useState('');
-  const [location, setLocation] = useState('');
+  const [location, setLocation] = useState(defaultLocation ?? '');
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
